@@ -1,0 +1,180 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { ContentService, createApp } from "../src/index.ts";
+import { LocalBackend } from "../src/local.ts";
+
+const schema = {
+  version: 1,
+  locales: { default: "en", available: ["en", "de"] },
+  collections: {
+    posts: {
+      kind: "folder",
+      path: "content/posts",
+      format: "mdx",
+      i18n: "folder",
+      fields: {
+        title: { type: "string", localized: true, required: true },
+        date: { type: "date", required: true },
+        body: { type: "richtext", localized: true },
+      },
+    },
+    settings: {
+      kind: "singleton",
+      path: "data/settings.json",
+      format: "json",
+      i18n: "inline",
+      fields: { siteName: { type: "string", localized: true }, email: { type: "string" } },
+    },
+  },
+};
+
+const HELLO_EN = `---
+title: Hello   # shown in lists
+date: 2024-01-01
+layout: post
+---
+
+import Box from './Box.astro';
+
+First *paragraph*.
+
+* keep
+* my bullets
+`;
+const HELLO_DE = `---
+title: Hallo
+date: 2024-01-01
+---
+
+Erster Absatz.
+`;
+
+let root: string;
+let app: ReturnType<typeof createApp>;
+const file = (p: string) => readFileSync(join(root, p), "utf8");
+const put = (p: string, s: string) => {
+  mkdirSync(dirname(join(root, p)), { recursive: true });
+  writeFileSync(join(root, p), s);
+};
+const req = (method: string, path: string, body?: unknown) =>
+  app.request(`/api/sites/local${path}`, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "okcms-"));
+  put(".okcms/schema.json", JSON.stringify(schema));
+  put("content/posts/en/hello.mdx", HELLO_EN);
+  put("content/posts/de/hello.mdx", HELLO_DE);
+  put("data/settings.json", '{\n  "siteName": { "en": "OK", "de": "OK DE" },\n  "email": "a@b.c"\n}\n');
+  const backend = new LocalBackend(root);
+  app = createApp({ site: (id) => (id === "local" ? { backend, content: new ContentService(backend) } : undefined) });
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("read", () => {
+  test("list entries with title and locales", async () => {
+    const res = await req("GET", "/c/posts");
+    expect(await res.json()).toEqual([{ entry: "hello", title: "Hello", locales: ["en", "de"] }]);
+  });
+
+  test("get entry: body under its field, metadata hidden, translation status", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    expect(view.locales.en).toMatchObject({ title: "Hello", layout: "post", body: expect.stringContaining("First *paragraph*.") });
+    expect(view.status.de).toEqual({ title: "unknown", body: "unknown" });
+    expect(Object.keys(view.shas)).toEqual(["content/posts/en/hello.mdx", "content/posts/de/hello.mdx"]);
+  });
+
+  test("errors: unknown site/collection/entry, bad entry name", async () => {
+    expect((await app.request("/api/sites/nope/schema")).status).toBe(404);
+    expect((await req("GET", "/c/nope")).status).toBe(404);
+    expect((await req("GET", "/c/posts/missing")).status).toBe(404);
+    expect((await req("GET", "/c/posts/..%2F..%2Fetc")).status).toBe(400);
+  });
+});
+
+describe("save", () => {
+  test("editing the title changes exactly one line on disk", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, title: "Hello!" } }, baseShas: view.shas });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ changed: ["content/posts/en/hello.mdx"] });
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN.replace("title: Hello   #", "title: Hello!   #"));
+    expect(file("content/posts/de/hello.mdx")).toBe(HELLO_DE); // nothing shared changed
+  });
+
+  test("body re-serialized in another style keeps unchanged blocks byte-identical", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const body = "import Box from './Box.astro';\n\nFirst _paragraph_.\n\n- keep\n- my bullets\n\nNew paragraph.\n";
+    await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, body } }, baseShas: view.shas });
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN + "\nNew paragraph.\n");
+  });
+
+  test("shared field change syncs into translations in one save", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, date: "2025-02-02" } }, baseShas: view.shas });
+    expect((await res.json()).changed).toEqual(["content/posts/en/hello.mdx", "content/posts/de/hello.mdx"]);
+    expect(file("content/posts/de/hello.mdx")).toBe(HELLO_DE.replace("2024-01-01", "2025-02-02"));
+  });
+
+  test("saving a translation records source hashes → outdated after source edit", async () => {
+    let view = await (await req("GET", "/c/posts/hello")).json();
+    await req("PUT", "/c/posts/hello", { locales: { de: { ...view.locales.de, title: "Hallo!" } }, baseShas: view.shas });
+    expect(file("content/posts/de/hello.mdx")).toMatch(/_okcms:\n {2}from:\n {4}title: [0-9a-f]{8}\n {4}body: [0-9a-f]{8}\n/);
+
+    view = await (await req("GET", "/c/posts/hello")).json();
+    expect(view.status.de).toEqual({ title: "current", body: "current" });
+    expect(view.locales.de._okcms).toBeUndefined();
+
+    await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, title: "Hello again" } }, baseShas: view.shas });
+    view = await (await req("GET", "/c/posts/hello")).json();
+    expect(view.status.de).toEqual({ title: "outdated", body: "current" });
+  });
+
+  test("create new entry and its translation", async () => {
+    let res = await req("PUT", "/c/posts/new-post", { locales: { de: { title: "Neu", date: "2024-05-05" } } });
+    expect(res.status).toBe(422); // default locale first
+
+    res = await req("PUT", "/c/posts/new-post", { locales: { en: { title: "New", date: "2024-05-05", body: "Hi.\n" }, de: { title: "Neu", body: "Hallo.\n" } } });
+    expect(res.status).toBe(200);
+    expect(file("content/posts/en/new-post.mdx")).toBe("---\ntitle: New\ndate: 2024-05-05\n---\nHi.\n");
+    expect(file("content/posts/de/new-post.mdx")).toMatch(/^---\ntitle: Neu\ndate: 2024-05-05\n_okcms:/);
+  });
+
+  test("validation errors are reported per locale and field; nothing is written", async () => {
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { title: "", date: "yesterday" } } });
+    expect(res.status).toBe(422);
+    const { issues } = await res.json();
+    expect(issues.map((i: any) => `${i.locale}:${i.path}`)).toEqual(["en:title", "en:date"]);
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN);
+  });
+
+  test("invalid MDX body is rejected", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, body: "<Broken\n" } }, baseShas: view.shas });
+    expect(res.status).toBe(422);
+  });
+
+  test("conflict when the file changed on disk after loading", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    put("content/posts/en/hello.mdx", HELLO_EN.replace("First", "Edited in IDE:"));
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { ...view.locales.en, title: "X" } }, baseShas: view.shas });
+    expect(res.status).toBe(409);
+    expect(file("content/posts/en/hello.mdx")).toContain("Edited in IDE:");
+  });
+
+  test("inline singleton: per-locale view and minimal JSON write", async () => {
+    const view = await (await req("GET", "/c/settings/_")).json();
+    expect(view.locales).toEqual({ en: { siteName: "OK", email: "a@b.c" }, de: { siteName: "OK DE", email: "a@b.c" } });
+    await req("PUT", "/c/settings/_", { locales: { de: { siteName: "Gut" } }, baseShas: view.shas });
+    const saved = JSON.parse(file("data/settings.json"));
+    expect(saved.siteName).toEqual({ en: "OK", de: "Gut" });
+    expect(saved.email).toBe("a@b.c");
+    expect(Object.keys(saved._okcms.from.de)).toEqual(["siteName"]);
+  });
+
+  test("request body size is limited", async () => {
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { title: "x".repeat(6 * 1024 * 1024), date: "2024-01-01" } } });
+    expect(res.status).toBe(413);
+  });
+});

@@ -43,6 +43,7 @@ describe("markdown frontmatter", () => {
     ["clear a value to null", "a: x # note\nb: 2", { a: null, b: 2 }, "a: null # note\nb: 2"],
     ["block scalar stays block", "desc: |\n  line one\n  line two\nb: 2", { desc: "line one\nline three\n", b: 2 }, "desc: |\n  line one\n  line three\nb: 2"],
     ["change list item", "tags:\n  - a\n  - b\nx: 1", { tags: ["a", "c"], x: 1 }, "tags:\n  - a\n  - c\nx: 1"],
+    ["flow list stays flow, comment stays", "tags: [a]   # note\nx: 1", { tags: ["a", "b"], x: 1 }, "tags: [a, b]   # note\nx: 1"],
     ["plain string becoming multi-line", "s: one\nx: 1", { s: "one\ntwo", x: 1 }, 's: |-\n  one\n  two\nx: 1'],
   ])("%s", (_name, yaml, data, expected) => {
     const f = parseFile("md", `---\n${yaml}\n---\nBody\n`);

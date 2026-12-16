@@ -1,0 +1,7 @@
+{
+  "siteName": { "en": "OK Blog", "de": "OK Blog" },
+  "tagline": { "en": "Content in git", "de": "Inhalte in git" },
+  "social": [
+    { "label": "GitHub", "url": "https://github.com" }
+  ]
+}

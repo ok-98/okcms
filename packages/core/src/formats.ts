@@ -1,4 +1,4 @@
-import { Document, isMap, isScalar, type Node, Pair, parseDocument, Scalar, YAMLMap } from "yaml";
+import { Document, isMap, isScalar, isSeq, type Node, Pair, parseDocument, Scalar, YAMLMap } from "yaml";
 import type { EntryData, Format } from "./schema.ts";
 
 /**
@@ -50,6 +50,11 @@ export function parseFile(format: Format, text: string): ParsedFile {
   const data = doc.toJS() ?? {};
   if (!isPlainObject(data)) throw new Error("Frontmatter must be a YAML mapping");
   return { format, data, body: source.slice(frontmatter.length), source, eol, frontmatter, yaml, doc };
+}
+
+/** Empty file of a format, to serialize new entries through the same path as existing ones. */
+export function newFile(format: Format): ParsedFile {
+  return format === "json" ? { format, data: {}, body: "", source: "{}\n", eol: "\n", frontmatter: "", indent: "  " } : parseFile(format, "");
 }
 
 function parseJson(source: string, eol: ParsedFile["eol"]): ParsedFile {
@@ -135,7 +140,9 @@ function patchNode(doc: Document, node: Node | null, before: unknown, after: unk
     }
     return node;
   }
-  return doc.createNode(after) as Node;
+  const created = doc.createNode(after) as Node;
+  if (isSeq(node) && isSeq(created)) created.flow = node.flow; // keep [a, b] vs block list style
+  return created;
 }
 
 /** Returns `next` with keys ordered like `prev` (new keys appended), recursively. */

@@ -57,14 +57,30 @@ export function mergeBody(original: string, edited: string, opts: { mdx: boolean
 }
 
 /** Longest common subsequence of two key lists → map from b-index to a-index. */
-// ponytail: O(n·m) table, fine for documents with hundreds of top-level blocks.
+/** Max cells of the LCS table (4 bytes each): bounds memory/CPU for hostile or huge inputs. */
+const MAX_TABLE = 1_000_000;
+
+// Common prefix/suffix are matched first (typical edits touch a few blocks), the rest with an
+// O(n·m) table. ponytail: if the changed middle exceeds MAX_TABLE, it is not matched at all —
+// output is still correct, the diff is just larger. Myers diff if that ever matters.
 function lcs(a: string[], b: string[]): Map<number, number> {
-  const t = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--) t[i]![j] = a[i] === b[j] ? t[i + 1]![j + 1]! + 1 : Math.max(t[i + 1]![j]!, t[i]![j + 1]!);
   const map = new Map<number, number>();
-  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
-    if (a[i] === b[j]) map.set(j++, i++);
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) map.set(pre, pre++);
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) {
+    map.set(b.length - 1 - suf, a.length - 1 - suf);
+    suf++;
+  }
+  const n = a.length - pre - suf;
+  const m = b.length - pre - suf;
+  if (n === 0 || m === 0 || (n + 1) * (m + 1) > MAX_TABLE) return map;
+
+  const t = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) t[i]![j] = a[pre + i] === b[pre + j] ? t[i + 1]![j + 1]! + 1 : Math.max(t[i + 1]![j]!, t[i]![j + 1]!);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[pre + i] === b[pre + j]) map.set(pre + j++, pre + i++);
     else if (t[i + 1]![j]! >= t[i]![j + 1]!) i++;
     else j++;
   }

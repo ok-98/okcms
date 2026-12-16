@@ -1,0 +1,245 @@
+import {
+  type Collection,
+  type EntryData,
+  entryPath,
+  fromInline,
+  META_KEY,
+  mergeBody,
+  newFile,
+  type ParsedFile,
+  parseEntryPath,
+  parseFile,
+  parseSchema,
+  type Schema,
+  serializeFile,
+  sourceHashes,
+  toInline,
+  type TranslationState,
+  translationStatus,
+  validateEntry,
+  withSharedFields,
+} from "@okcms/core";
+import type { Backend } from "./backend.ts";
+
+export const SCHEMA_PATH = ".okcms/schema.json";
+/** Route placeholder for the single entry of a singleton collection. */
+export const SINGLETON = "_";
+
+export class NotFoundError extends Error {}
+export class ValidationError extends Error {
+  issues: { locale?: string; path: string; message: string }[];
+  constructor(issues: { locale?: string; path: string; message: string }[]) {
+    super(issues.map((i) => `${i.locale ? `[${i.locale}] ` : ""}${i.path}: ${i.message}`).join("; "));
+    this.issues = issues;
+  }
+}
+
+export interface EntrySummary {
+  entry: string;
+  title?: string;
+  locales: string[];
+}
+
+export interface EntryView {
+  entry: string;
+  /** Field values per existing locale. For md/mdx the body is under the richtext field's key. */
+  locales: Record<string, EntryData>;
+  /** Versions the client saw, sent back on save for conflict detection. */
+  shas: Record<string, string | null>;
+  /** Per translation (non-default locale): state of each localized field. */
+  status: Record<string, Record<string, TranslationState>>;
+}
+
+type Hashes = Record<string, string>;
+
+const bodyKey = (c: Collection) => (c.format === "json" ? undefined : Object.keys(c.fields).find((k) => c.fields[k]!.type === "richtext"));
+const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Reads and writes entries of one site through a Backend. Stateless apart from the schema cache. */
+export class ContentService {
+  private backend: Backend;
+  constructor(backend: Backend) {
+    this.backend = backend;
+  }
+
+  async schema(): Promise<Schema> {
+    const file = await this.backend.readFile(SCHEMA_PATH);
+    if (!file) throw new NotFoundError(`${SCHEMA_PATH} not found`);
+    return parseSchema(JSON.parse(file.content));
+  }
+
+  private async collection(name: string): Promise<[Schema, Collection]> {
+    const schema = await this.schema();
+    const c = schema.collections[name];
+    if (!c) throw new NotFoundError(`Unknown collection "${name}"`);
+    return [schema, c];
+  }
+
+  // ponytail: reads every file of the collection; fine on disk, GitHub mode adds a cache (M4).
+  async list(collection: string): Promise<EntrySummary[]> {
+    const [schema, c] = await this.collection(collection);
+    if (c.kind === "singleton") {
+      const view = await this.get(collection, SINGLETON);
+      return [{ entry: SINGLETON, title: c.label ?? collection, locales: Object.keys(view.locales) }];
+    }
+    const byEntry = new Map<string, string[]>();
+    for (const path of await this.backend.listFiles(c.path)) {
+      const hit = parseEntryPath(c, path, schema.locales);
+      if (hit) byEntry.set(hit.entry, [...(byEntry.get(hit.entry) ?? []), hit.locale]);
+    }
+    const titleKey = Object.keys(c.fields).find((k) => c.fields[k]!.type === "string");
+    const out: EntrySummary[] = [];
+    for (const [entry, locales] of byEntry) {
+      const view = await this.get(collection, entry);
+      const data = view.locales[schema.locales.default] ?? Object.values(view.locales)[0];
+      out.push({ entry, title: titleKey ? (data?.[titleKey] as string | undefined) : undefined, locales: c.i18n === "inline" ? Object.keys(view.locales) : locales });
+    }
+    return out.sort((a, b) => a.entry.localeCompare(b.entry));
+  }
+
+  async get(collection: string, entry: string): Promise<EntryView> {
+    const [schema, c] = await this.collection(collection);
+    const files = await this.readFiles(schema, c, entry);
+    if (!Object.values(files.parsed).some(Boolean)) throw new NotFoundError(`Entry "${entry}" not found`);
+    const view: EntryView = { entry, locales: files.data, shas: files.shas, status: {} };
+    const source = files.data[schema.locales.default];
+    for (const [locale, data] of Object.entries(files.data)) {
+      if (locale !== schema.locales.default && source) view.status[locale] = await translationStatus(c, source, data, files.meta[locale]);
+    }
+    return view;
+  }
+
+  /**
+   * Saves the submitted locales of an entry (creating it if new). Shared fields of the default
+   * locale are copied into every existing translation in the same commit.
+   */
+  async save(collection: string, entry: string, input: Record<string, EntryData>, baseShas: Record<string, string | null> = {}, author?: { name: string; email: string }) {
+    const [schema, c] = await this.collection(collection);
+    const { default: def, available } = schema.locales;
+    for (const locale of Object.keys(input)) if (!available.includes(locale) || (c.i18n === "none" && locale !== def)) throw new ValidationError([{ path: "", locale, message: "locale not allowed here" }]);
+
+    const files = await this.readFiles(schema, c, entry);
+    const next: Record<string, EntryData> = {};
+    for (const locale of available) {
+      const data = input[locale] ?? files.data[locale];
+      if (data) next[locale] = data;
+    }
+    const source = next[def];
+    if (!source) throw new ValidationError([{ locale: def, path: "", message: "the default locale must exist before translations" }]);
+    for (const locale of Object.keys(next)) if (locale !== def) next[locale] = withSharedFields(c, next[locale]!, source);
+
+    const issues: ValidationError["issues"] = [];
+    for (const locale of Object.keys(input)) {
+      const r = validateEntry(c, next[locale]!);
+      if (!r.success) for (const i of r.error.issues) issues.push({ locale, path: i.path.join("."), message: i.message });
+    }
+    if (issues.length) throw new ValidationError(issues);
+
+    // Saving a translation confirms it against the current source.
+    const hashes = await sourceHashes(c, source);
+    const meta: Record<string, Hashes> = {};
+    for (const locale of Object.keys(next)) {
+      if (locale === def) continue;
+      const m = input[locale] ? hashes : files.meta[locale];
+      if (m) meta[locale] = m;
+    }
+
+    const changes: { path: string; content: string }[] = [];
+    const write = (path: string, parsed: ParsedFile | undefined, data: EntryData, body?: string) => {
+      const file = parsed ?? newFile(c.format);
+      const content = serializeFile(file, data, body);
+      if (!parsed || content !== serializeFile(file, file.data)) changes.push({ path, content });
+    };
+
+    if (c.i18n === "inline") {
+      const path = entryPath(c, entry, def, schema.locales);
+      const data = toInline(c, next, schema.locales);
+      if (Object.keys(meta).length) data[META_KEY] = { from: meta };
+      write(path, files.parsed[def], data);
+    } else {
+      const bk = bodyKey(c);
+      for (const [locale, values] of Object.entries(next)) {
+        const parsed = files.parsed[locale];
+        const data: EntryData = { ...values };
+        // Keys the schema doesn't know about stay in the file even if the client didn't echo them.
+        for (const [k, v] of Object.entries(parsed?.data ?? {})) if (!(k in c.fields) && k !== META_KEY && !(k in data)) data[k] = v;
+        delete data[META_KEY];
+        if (meta[locale]) data[META_KEY] = { from: meta[locale] };
+        let body: string | undefined;
+        if (bk) {
+          const edited = typeof data[bk] === "string" ? (data[bk] as string) : "";
+          delete data[bk];
+          try {
+            body = mergeBody(parsed?.body ?? "", edited, { mdx: c.format === "mdx" });
+          } catch (e) {
+            throw new ValidationError([{ locale, path: bk, message: (e as Error).message }]);
+          }
+        }
+        write(entryPath(c, entry, locale, schema.locales), parsed, data, body);
+      }
+    }
+
+    if (!changes.length) return { changed: [] as string[] };
+    await this.backend.commit({
+      changes,
+      message: `okcms: update ${collection}/${entry}`,
+      author,
+      baseShas: Object.fromEntries(changes.map(({ path }) => [path, path in baseShas ? baseShas[path]! : (files.shas[path] ?? null)])),
+    });
+    return { changed: changes.map((ch) => ch.path) };
+  }
+
+  /** Loads the files of an entry for all locales, as logical per-locale data. */
+  private async readFiles(schema: Schema, c: Collection, entry: string) {
+    if (c.kind === "folder" && entry === SINGLETON) throw new NotFoundError("Not a singleton collection");
+    const { default: def, available } = schema.locales;
+    const out = {
+      parsed: {} as Record<string, ParsedFile | undefined>,
+      data: {} as Record<string, EntryData>,
+      meta: {} as Record<string, Hashes | undefined>,
+      shas: {} as Record<string, string | null>,
+    };
+    const load = async (path: string) => {
+      const file = await this.backend.readFile(path);
+      out.shas[path] = file?.sha ?? null;
+      return file && parseFile(c.format, file.content);
+    };
+
+    if (c.i18n === "inline" || c.i18n === "none") {
+      const parsed = await load(entryPath(c, entry, def, schema.locales));
+      if (!parsed) return out;
+      out.parsed[def] = parsed;
+      if (c.i18n === "none") {
+        out.data[def] = this.logical(c, parsed);
+        return out;
+      }
+      const from = isObject(parsed.data[META_KEY]) ? parsed.data[META_KEY].from : undefined;
+      for (const [locale, data] of Object.entries(fromInline(c, parsed.data, schema.locales))) {
+        const hasValues = locale === def || Object.keys(c.fields).some((k) => c.fields[k]!.localized && data[k] !== undefined);
+        if (!hasValues) continue;
+        out.data[locale] = data;
+        out.meta[locale] = isObject(from?.[locale]) ? from[locale] : undefined;
+      }
+      return out;
+    }
+
+    for (const locale of available) {
+      const parsed = await load(entryPath(c, entry, locale, schema.locales));
+      if (!parsed) continue;
+      out.parsed[locale] = parsed;
+      out.data[locale] = this.logical(c, parsed);
+      const m = parsed.data[META_KEY];
+      out.meta[locale] = isObject(m) && isObject(m.from) ? m.from : undefined;
+    }
+    return out;
+  }
+
+  /** File data → field values: drops okcms metadata, puts the md/mdx body under its field key. */
+  private logical(c: Collection, parsed: ParsedFile): EntryData {
+    const data = { ...parsed.data };
+    delete data[META_KEY];
+    const bk = bodyKey(c);
+    if (bk) data[bk] = parsed.body;
+    return data;
+  }
+}

@@ -56,6 +56,19 @@ describe("mergeBody", () => {
     expect(mergeBody("Hello\n", "", { mdx: false })).toBe("");
   });
 
+  test("huge documents stay fast: prefix/suffix matching, bounded table", () => {
+    const para = (i: number) => `Paragraph ${i}.`;
+    const original = Array.from({ length: 5000 }, (_, i) => para(i)).join("\n\n") + "\n";
+    const t0 = performance.now();
+    // one edit in the middle → prefix/suffix keep everything else
+    const edited = original.replace("Paragraph 2500.", "Changed *here*.");
+    expect(mergeBody(original, edited, { mdx: false })).toBe(edited);
+    // completely different 5000-block body → table would be 25M cells, skipped, edited text wins
+    const other = Array.from({ length: 5000 }, (_, i) => `Other ${i}.`).join("\n\n") + "\n";
+    expect(mergeBody(original, other, { mdx: false })).toBe(other);
+    expect(performance.now() - t0).toBeLessThan(5000);
+  });
+
   test("invalid MDX throws instead of corrupting content", () => {
     expect(() => mergeBody("ok\n", "<Broken\n", { mdx: true })).toThrow();
   });

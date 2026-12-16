@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "locales": { "default": "en", "available": ["en", "de", "pl"] },
+  "media": { "repo": { "adapter": "git", "dir": "public/uploads", "publicPath": "/uploads" } },
+  "collections": {
+    "posts": {
+      "label": "Blog posts",
+      "kind": "folder",
+      "path": "src/content/posts",
+      "format": "mdx",
+      "i18n": "folder",
+      "fields": {
+        "title": { "type": "string", "localized": true, "required": true },
+        "description": { "type": "text", "localized": true },
+        "pubDate": { "type": "date", "required": true, "label": "Published" },
+        "tags": { "type": "multiselect", "options": ["news", "guide", "release"] },
+        "draft": { "type": "boolean" },
+        "cover": { "type": "image", "library": "repo" },
+        "body": { "type": "richtext", "localized": true, "components": ["Callout"] }
+      }
+    },
+    "settings": {
+      "label": "Site settings",
+      "kind": "singleton",
+      "path": "src/data/settings.json",
+      "format": "json",
+      "i18n": "inline",
+      "fields": {
+        "siteName": { "type": "string", "localized": true, "required": true },
+        "tagline": { "type": "string", "localized": true },
+        "social": { "type": "list", "of": { "type": "object", "fields": { "label": { "type": "string" }, "url": { "type": "url" } } } }
+      }
+    }
+  },
+  "components": {
+    "Callout": { "props": { "type": { "type": "select", "options": ["info", "warn"] } }, "children": true }
+  }
+}

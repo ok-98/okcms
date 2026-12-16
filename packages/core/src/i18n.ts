@@ -4,10 +4,13 @@ import { META_KEY } from "./schema.ts";
 // ---------------------------------------------------------------------------
 // Paths
 
+/** Invalid entry name or locale: a client error, never a server bug. */
+export class PathError extends Error {}
+
 const ENTRY_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function assertLocale(locale: string, locales: Locales) {
-  if (!locales.available.includes(locale)) throw new Error(`Unknown locale "${locale}"`);
+  if (!locales.available.includes(locale)) throw new PathError(`Unknown locale "${locale}"`);
 }
 
 /** Splits "dir/name.ext" into ["dir", "name"]; ext is the collection format. */
@@ -30,7 +33,7 @@ export function entryPath(c: Collection, entry: string, locale: string, locales:
   let name: string;
   if (c.kind === "singleton") [dir, name] = splitFile(c.path);
   else {
-    if (!ENTRY_NAME.test(entry)) throw new Error(`Invalid entry name "${entry}"`);
+    if (!ENTRY_NAME.test(entry)) throw new PathError(`Invalid entry name "${entry}"`);
     [dir, name] = [c.path, entry];
   }
   const isDefault = locale === locales.default;

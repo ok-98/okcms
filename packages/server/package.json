@@ -1,0 +1,17 @@
+{
+  "name": "@okcms/server",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./local": "./src/local.ts"
+  },
+  "dependencies": {
+    "@okcms/core": "workspace:*",
+    "hono": "5.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.1.13"
+  }
+}
