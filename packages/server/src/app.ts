@@ -47,6 +47,14 @@ export function createApp(opts: AppOptions) {
 
   api.get("/schema", async (c) => c.json(await c.var.site.content.schema()));
 
+  // ponytail: no auth in local mode; M4 restricts these two to admins.
+  api.get("/schema/raw", async (c) => c.json(await c.var.site.content.rawSchema()));
+
+  api.put("/schema", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+    const body = z.object({ schema: z.record(z.string(), z.unknown()), baseSha: z.string().nullable() }).parse(await c.req.json());
+    return c.json(await c.var.site.content.saveSchema(body.schema, body.baseSha));
+  });
+
   api.get("/c/:collection", async (c) => c.json(await c.var.site.content.list(c.req.param("collection"))));
 
   api.get("/c/:collection/:entry", async (c) => c.json(await c.var.site.content.get(c.req.param("collection"), c.req.param("entry"))));

@@ -68,6 +68,33 @@ export class ContentService {
     return parseSchema(JSON.parse(file.content));
   }
 
+  /** schema.json as written (no defaults filled in), for the schema builder. null if missing. */
+  async rawSchema(): Promise<{ schema: unknown; sha: string | null }> {
+    const file = await this.backend.readFile(SCHEMA_PATH);
+    if (!file) return { schema: null, sha: null };
+    try {
+      return { schema: JSON.parse(file.content), sha: file.sha };
+    } catch (e) {
+      throw new ValidationError([{ path: "", message: `${SCHEMA_PATH} is not valid JSON: ${(e as Error).message}` }]);
+    }
+  }
+
+  /** Validates and writes schema.json, keeping the file's key order and indentation. */
+  async saveSchema(raw: unknown, baseSha: string | null) {
+    parseSchema(raw); // throws ZodError → 422 with issue paths
+    const file = await this.backend.readFile(SCHEMA_PATH);
+    let parsed: ParsedFile;
+    try {
+      parsed = file ? parseFile("json", file.content) : newFile("json");
+    } catch {
+      parsed = newFile("json"); // unreadable file is replaced as a whole
+    }
+    const content = serializeFile(parsed, raw as EntryData);
+    if (file && content === file.content) return { changed: [] as string[] };
+    await this.backend.commit({ changes: [{ path: SCHEMA_PATH, content }], message: "okcms: update schema", baseShas: { [SCHEMA_PATH]: baseSha } });
+    return { changed: [SCHEMA_PATH] };
+  }
+
   private async collection(name: string): Promise<[Schema, Collection]> {
     const schema = await this.schema();
     const c = schema.collections[name];
@@ -145,8 +172,12 @@ export class ContentService {
     }
 
     const changes: { path: string; content: string }[] = [];
+    const keys = Object.keys(c.fields);
+    const order = (k: string) => (k === META_KEY ? Infinity : keys.includes(k) ? keys.indexOf(k) : keys.length);
     const write = (path: string, parsed: ParsedFile | undefined, data: EntryData, body?: string) => {
       const file = parsed ?? newFile(c.format);
+      // New files list fields in schema order (existing files keep their own order).
+      if (!parsed) data = Object.fromEntries(Object.entries(data).sort(([a], [b]) => order(a) - order(b)));
       const content = serializeFile(file, data, body);
       if (!parsed || content !== serializeFile(file, file.data)) changes.push({ path, content });
     };

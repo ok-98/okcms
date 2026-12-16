@@ -8,11 +8,20 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@milkdown/kit": "7.25.0",
+    "mdast-util-mdx": "3.0.0",
+    "mdast-util-to-markdown": "2.2.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "remark-mdx": "3.1.1",
+    "remark-parse": "11.0.0",
+    "unified": "11.0.5"
   },
   "devDependencies": {
     "@okcms/core": "workspace:*",
+    "@types/mdast": "4.0.4",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

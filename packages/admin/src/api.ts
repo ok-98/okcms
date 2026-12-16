@@ -17,7 +17,8 @@ export interface EntryView {
 
 export interface Issue {
   locale?: string;
-  path: string;
+  /** Entry issues use "a.b", schema issues (zod) use ["a", "b"]. */
+  path: string | (string | number)[];
   message: string;
 }
 
@@ -40,6 +41,8 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   schema: () => call<Schema>("/schema"),
+  rawSchema: () => call<{ schema: Record<string, any> | null; sha: string | null }>("/schema/raw"),
+  saveSchema: (schema: unknown, baseSha: string | null) => call<{ changed: string[] }>("/schema", { method: "PUT", body: JSON.stringify({ schema, baseSha }) }),
   list: (collection: string) => call<EntrySummary[]>(`/c/${collection}`),
   get: (collection: string, entry: string) => call<EntryView>(`/c/${collection}/${encodeURIComponent(entry)}`),
   save: (collection: string, entry: string, locales: Record<string, EntryData>, baseShas: EntryView["shas"]) =>

@@ -93,6 +93,43 @@ describe("read", () => {
   });
 });
 
+describe("schema builder endpoints", () => {
+  test("raw schema has no filled-in defaults; save keeps key order + indent", async () => {
+    put(".okcms/schema.json", JSON.stringify(schema, null, 4) + "\n");
+    const { schema: raw, sha } = await (await req("GET", "/schema/raw")).json();
+    expect(raw.plugins).toBeUndefined();
+
+    raw.collections.posts.label = "Posts";
+    const res = await req("PUT", "/schema", { schema: raw, baseSha: sha });
+    expect(await res.json()).toEqual({ changed: [".okcms/schema.json"] });
+    const text = file(".okcms/schema.json");
+    expect(text).toContain('\n    "version": 1,');
+    expect(Object.keys(JSON.parse(text).collections.posts)).toEqual(["kind", "path", "format", "i18n", "fields", "label"]);
+  });
+
+  test("invalid schema is rejected with paths, file untouched", async () => {
+    const before = file(".okcms/schema.json");
+    const { schema: raw, sha } = await (await req("GET", "/schema/raw")).json();
+    raw.locales.default = "fr";
+    const res = await req("PUT", "/schema", { schema: raw, baseSha: sha });
+    expect(res.status).toBe(422);
+    expect((await res.json()).issues[0].path).toEqual(["locales", "default"]);
+    expect(file(".okcms/schema.json")).toBe(before);
+  });
+
+  test("create schema when none exists; conflict when it appeared meanwhile", async () => {
+    rmSync(join(root, ".okcms"), { recursive: true });
+    expect(await (await req("GET", "/schema/raw")).json()).toEqual({ schema: null, sha: null });
+    expect((await req("GET", "/schema")).status).toBe(404);
+
+    const res = await req("PUT", "/schema", { schema: { version: 1, collections: {} }, baseSha: null });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(file(".okcms/schema.json"))).toEqual({ version: 1, collections: {} });
+    expect((await req("PUT", "/schema", { schema: { version: 1, collections: {} }, baseSha: null })).status).toBe(200); // unchanged → no write
+    expect((await req("PUT", "/schema", { schema: { version: 1, collections: { a: {} } }, baseSha: null })).status).toBe(422);
+  });
+});
+
 describe("save", () => {
   test("editing the title changes exactly one line on disk", async () => {
     const view = await (await req("GET", "/c/posts/hello")).json();
@@ -135,7 +172,7 @@ describe("save", () => {
     let res = await req("PUT", "/c/posts/new-post", { locales: { de: { title: "Neu", date: "2024-05-05" } } });
     expect(res.status).toBe(422); // default locale first
 
-    res = await req("PUT", "/c/posts/new-post", { locales: { en: { title: "New", date: "2024-05-05", body: "Hi.\n" }, de: { title: "Neu", body: "Hallo.\n" } } });
+    res = await req("PUT", "/c/posts/new-post", { locales: { en: { date: "2024-05-05", body: "Hi.\n", title: "New" }, de: { body: "Hallo.\n", title: "Neu" } } });
     expect(res.status).toBe(200);
     expect(file("content/posts/en/new-post.mdx")).toBe("---\ntitle: New\ndate: 2024-05-05\n---\nHi.\n");
     expect(file("content/posts/de/new-post.mdx")).toMatch(/^---\ntitle: Neu\ndate: 2024-05-05\n_okcms:/);

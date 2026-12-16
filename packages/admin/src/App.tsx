@@ -1,20 +1,15 @@
-import type { Collection, EntryData, Schema } from "@okcms/core";
+import type { Schema } from "@okcms/core";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, BASE, type EntrySummary, type EntryView, type Issue } from "./api.ts";
-import { FieldInput } from "./FieldInput.tsx";
+import { ApiError, api, BASE } from "./api.ts";
+import { EntryEditor } from "./EntryEditor.tsx";
+import { EntryList } from "./EntryList.tsx";
+import { href, useRoute } from "./router.ts";
+import { SchemaBuilder } from "./SchemaBuilder.tsx";
 
-/** Hash routes: #/<collection>[/<entry>[/<locale>]] */
-function useRoute() {
-  const parse = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  const [route, setRoute] = useState(parse);
-  useEffect(() => {
-    const on = () => setRoute(parse());
-    addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
-  }, []);
-  return route as [string?, string?, string?];
+export interface FileChange {
+  path: string;
+  at: number;
 }
-const go = (...parts: string[]) => (location.hash = "/" + parts.map(encodeURIComponent).join("/"));
 
 /** Paths changed on disk (local dev), pushed by the server. */
 function useFileChanges(onChange: (path: string) => void) {
@@ -25,204 +20,116 @@ function useFileChanges(onChange: (path: string) => void) {
   }, [onChange]);
 }
 
-export function App() {
-  const [schema, setSchema] = useState<Schema>();
-  const [error, setError] = useState<string>();
-  const [changed, setChanged] = useState<{ path: string; at: number }>();
-  const [collection, entry, locale] = useRoute();
+type SchemaState = { status: "loading" } | { status: "ok"; schema: Schema } | { status: "missing" } | { status: "invalid"; message: string };
 
-  const loadSchema = useCallback(() => api.schema().then(setSchema, (e: ApiError) => setError(e.body.issues ? JSON.stringify(e.body.issues, null, 2) : e.message)), []);
+export function App() {
+  const route = useRoute();
+  const [state, setState] = useState<SchemaState>({ status: "loading" });
+  const [changed, setChanged] = useState<FileChange>();
+
+  const loadSchema = useCallback(
+    () =>
+      api.schema().then(
+        (schema) => setState({ status: "ok", schema }),
+        (e: ApiError) => setState(e.status === 404 ? { status: "missing" } : { status: "invalid", message: e.message }),
+      ),
+    [],
+  );
   useEffect(() => void loadSchema(), [loadSchema]);
   useFileChanges(
     useCallback(
       (path: string) => {
-        if (path === ".okcms/schema.json") loadSchema();
+        if (path === ".okcms/schema.json") void loadSchema();
         setChanged({ path, at: Date.now() });
       },
       [loadSchema],
     ),
   );
 
-  if (error) return <pre className="error">Schema error:{"\n" + error}</pre>;
-  if (!schema) return <p className="muted pad">Loading…</p>;
-  const c = collection ? schema.collections[collection] : undefined;
+  const schema = state.status === "ok" ? state.schema : undefined;
+  const active = route.view === "collection" || route.view === "entry" ? route.collection : undefined;
 
   return (
-    <div className="layout">
-      <nav>
-        <h1>okcms</h1>
-        {Object.entries(schema.collections).map(([name, col]) => (
-          <a key={name} href={`#/${name}${col.kind === "singleton" ? "/_" : ""}`} className={name === collection ? "active" : ""}>
-            {col.label ?? name}
-          </a>
-        ))}
+    <div className="shell">
+      <nav className="sidebar" aria-label="Collections">
+        <a className="wordmark" href="#/">
+          okcms
+        </a>
+        {schema &&
+          Object.entries(schema.collections).map(([name, c]) => (
+            <a key={name} href={href("c", name, c.kind === "singleton" ? "_" : undefined)} aria-current={name === active ? "page" : undefined}>
+              {c.label ?? name}
+            </a>
+          ))}
+        <a className="sidebar-model" href="#/schema" aria-current={route.view === "schema" ? "page" : undefined}>
+          Content model
+        </a>
       </nav>
-      <main>
-        {!c && <p className="muted">Pick a collection.</p>}
-        {c && collection && !entry && <EntryList name={collection} collection={c} changed={changed} />}
-        {c && collection && entry && <EntryEditor key={`${collection}/${entry}`} schema={schema} name={collection} collection={c} entry={entry} locale={locale ?? schema.locales.default} changed={changed} />}
+
+      <main className="main">
+        {route.view === "schema" ? (
+          <SchemaBuilder selected={route.collection} onSaved={loadSchema} />
+        ) : state.status === "loading" ? (
+          <p className="quiet">Loading…</p>
+        ) : state.status === "missing" ? (
+          <Empty title="This site has no content model yet" action={<a className="button primary" href="#/schema">Set up content model</a>}>
+            The content model says which kinds of content the site has (posts, pages, settings) and which fields they use. It is saved as .okcms/schema.json in your repository.
+          </Empty>
+        ) : state.status === "invalid" ? (
+          <Empty title="The content model has errors" action={<a className="button primary" href="#/schema">Fix in content model</a>}>
+            {state.message}
+          </Empty>
+        ) : route.view === "home" ? (
+          <Home schema={state.schema} />
+        ) : (
+          <CollectionRoute schema={state.schema} route={route} changed={changed} />
+        )}
       </main>
     </div>
   );
 }
 
-function EntryList({ name, collection, changed }: { name: string; collection: Collection; changed?: { at: number } }) {
-  const [entries, setEntries] = useState<EntrySummary[]>();
-  useEffect(() => void api.list(name).then(setEntries), [name, changed?.at]);
-  const create = () => {
-    const slug = prompt("Entry name (used as file name), e.g. my-first-post")?.trim();
-    if (slug) go(name, slug);
-  };
+function CollectionRoute({ schema, route, changed }: { schema: Schema; route: { collection: string; entry?: string; locale?: string }; changed?: FileChange }) {
+  const collection = schema.collections[route.collection];
+  if (!collection) return <Empty title={`There is no collection called “${route.collection}”`} action={<a href="#/">Back to overview</a>} />;
+  if (!route.entry) return <EntryList key={route.collection} name={route.collection} collection={collection} changed={changed} />;
   return (
-    <>
-      <header>
-        <h2>{collection.label ?? name}</h2>
-        <button onClick={create}>New entry</button>
-      </header>
-      <table>
-        <tbody>
-          {entries?.map((e) => (
-            <tr key={e.entry} onClick={() => go(name, e.entry)}>
-              <td>{e.title ?? <span className="muted">{e.entry}</span>}</td>
-              <td className="muted">{e.entry}</td>
-              <td>
-                {e.locales.map((l) => (
-                  <span key={l} className="chip">
-                    {l}
-                  </span>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {entries?.length === 0 && <p className="muted">No entries yet.</p>}
-    </>
+    <EntryEditor
+      key={`${route.collection}/${route.entry}`}
+      schema={schema}
+      name={route.collection}
+      collection={collection}
+      entry={route.entry}
+      locale={route.locale && schema.locales.available.includes(route.locale) ? route.locale : schema.locales.default}
+      changed={changed}
+    />
   );
 }
 
-interface EditorProps {
-  schema: Schema;
-  name: string;
-  collection: Collection;
-  entry: string;
-  locale: string;
-  changed?: { path: string; at: number };
+function Home({ schema }: { schema: Schema }) {
+  const entries = Object.entries(schema.collections);
+  if (!entries.length) return <Empty title="No collections yet" action={<a className="button primary" href="#/schema">Add a collection</a>} />;
+  return (
+    <div className="page">
+      <h1 className="page-title">What do you want to edit?</h1>
+      <ul className="overview">
+        {entries.map(([name, c]) => (
+          <li key={name}>
+            <a href={href("c", name, c.kind === "singleton" ? "_" : undefined)}>{c.label ?? name}</a>
+            <span className="quiet">{c.kind === "singleton" ? c.path : `${c.path}/`}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-function EntryEditor({ schema, name, collection, entry, locale, changed }: EditorProps) {
-  const { default: def, available } = schema.locales;
-  const [view, setView] = useState<EntryView>();
-  const [drafts, setDrafts] = useState<Record<string, EntryData>>({});
-  const [issues, setIssues] = useState<Issue[]>([]);
-  const [message, setMessage] = useState<{ kind: "ok" | "error" | "warn"; text: string }>();
-
-  const load = useCallback(async () => {
-    try {
-      setView(await api.get(name, entry));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setView({ entry, locales: {}, shas: {}, status: {} }); // new entry
-      else throw e;
-    }
-    setDrafts({});
-    setIssues([]);
-  }, [name, entry]);
-  useEffect(() => void load(), [load]);
-
-  // Someone edited one of this entry's files on disk.
-  useEffect(() => {
-    if (changed && view && changed.path in view.shas) setMessage({ kind: "warn", text: `${changed.path} changed on disk.` });
-  }, [changed]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!view) return <p className="muted">Loading…</p>;
-  const locales = collection.i18n === "none" ? [def] : available;
-  const exists = locale in view.locales || locale in drafts;
-  const data = drafts[locale] ?? view.locales[locale] ?? {};
-  const dirty = Object.keys(drafts).length > 0;
-  const source = drafts[def] ?? view.locales[def] ?? {};
-
-  const set = (key: string, value: unknown) => setDrafts((d) => ({ ...d, [locale]: { ...data, [key]: value } }));
-  const startTranslation = () => {
-    const shared = Object.fromEntries(Object.entries(source).filter(([k]) => !collection.fields[k]?.localized));
-    setDrafts((d) => ({ ...d, [locale]: shared }));
-  };
-
-  const save = async () => {
-    setMessage(undefined);
-    try {
-      const { changed } = await api.save(name, entry, drafts, view.shas);
-      setMessage({ kind: "ok", text: changed.length ? `Saved ${changed.join(", ")}` : "No changes." });
-      await load();
-    } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
-      if (e.status === 422 && e.body.issues) setIssues(e.body.issues);
-      setMessage({ kind: e.status === 409 ? "warn" : "error", text: e.status === 409 ? `Conflict: ${e.body.paths?.join(", ")} changed since you opened it. Reload to see the new version (your edits will be lost).` : e.message });
-    }
-  };
-
-  const issueFor = (key: string) => issues.find((i) => (i.locale ?? locale) === locale && (i.path === key || i.path.startsWith(key + ".")));
-  const status = view.status[locale] ?? {};
-
+export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <>
-      <header>
-        <h2>
-          <a href={`#/${name}`} className="muted">
-            {collection.label ?? name}
-          </a>{" "}
-          / {collection.kind === "singleton" ? (collection.label ?? name) : entry}
-        </h2>
-        <button disabled={!dirty} onClick={save}>
-          Save
-        </button>
-      </header>
-
-      {locales.length > 1 && (
-        <div className="tabs">
-          {locales.map((l) => (
-            <a key={l} href={`#/${name}/${entry}/${l}`} className={l === locale ? "active" : ""}>
-              {l}
-              {l === def && " (source)"}
-              {!(l in view.locales) && !(l in drafts) && <span className="muted"> · missing</span>}
-              {l in drafts && " •"}
-            </a>
-          ))}
-        </div>
-      )}
-
-      {message && (
-        <p className={`banner ${message.kind}`}>
-          {message.text} {message.kind === "warn" && <button onClick={() => (setMessage(undefined), load())}>Reload</button>}
-        </p>
-      )}
-
-      {!exists && locale !== def ? (
-        <p>
-          No {locale} translation yet. <button onClick={startTranslation}>Create {locale} translation</button>
-        </p>
-      ) : (
-        <form onSubmit={(e) => (e.preventDefault(), save())}>
-          {Object.entries(collection.fields)
-            .filter(([, f]) => !f.hidden)
-            .map(([key, f]) => {
-              const shared = locale !== def && !f.localized;
-              const issue = issueFor(key);
-              return (
-                <div key={key} className="field">
-                  <label htmlFor={`f-${key}`}>
-                    {f.label ?? key}
-                    {f.required && " *"}
-                    {shared && <span className="muted"> · shared, edit in {def}</span>}
-                    {status[key] && status[key] !== "current" && <span className={`chip ${status[key]}`}>{status[key]}</span>}
-                  </label>
-                  <FieldInput key={`${locale}-${key}`} name={key} field={f} value={data[key]} disabled={shared} onChange={(v) => set(key, v)} />
-                  {f.help && <small className="muted">{f.help}</small>}
-                  {issue && <small className="error">{issue.message}</small>}
-                </div>
-              );
-            })}
-        </form>
-      )}
-    </>
+    <div className="page empty">
+      <h1 className="page-title">{title}</h1>
+      {children && <p className="lede">{children}</p>}
+      {action}
+    </div>
   );
 }

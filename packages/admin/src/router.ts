@@ -1,0 +1,29 @@
+import { useEffect, useState } from "react";
+
+export type Route =
+  | { view: "home" }
+  | { view: "collection"; collection: string }
+  | { view: "entry"; collection: string; entry: string; locale?: string }
+  | { view: "schema"; collection?: string };
+
+/** Hash routes: #/c/<collection>[/<entry>[/<locale>]] and #/schema[/<collection>] */
+function parse(): Route {
+  const [kind, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (kind === "schema") return { view: "schema", collection: a };
+  if (kind === "c" && a && b) return { view: "entry", collection: a, entry: b, locale: c };
+  if (kind === "c" && a) return { view: "collection", collection: a };
+  return { view: "home" };
+}
+
+export function useRoute() {
+  const [route, setRoute] = useState(parse);
+  useEffect(() => {
+    const on = () => setRoute(parse());
+    addEventListener("hashchange", on);
+    return () => removeEventListener("hashchange", on);
+  }, []);
+  return route;
+}
+
+export const href = (...parts: (string | undefined)[]) => "#/" + parts.filter((p): p is string => !!p).map(encodeURIComponent).join("/");
+export const go = (...parts: (string | undefined)[]) => void (location.hash = href(...parts).slice(1));
