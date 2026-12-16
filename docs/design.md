@@ -406,9 +406,10 @@ GET    /api/events                                              (local mode: SSE
 - **Schema builder**: collections and fields, drag to reorder, type picker, preview of the generated form.
 - **Media browser**: per library, grid view, upload by drag & drop, pick into fields.
 
-Editor choice is decided by a spike in milestone 1: **Milkdown** (built on remark, native mdast) vs
-**Tiptap + mdast bridge**. Pass criterion: lossless round-trip on a corpus of real Astro/Next MDX
-files, unknown nodes preserved.
+Editor: **Milkdown** (decided in the M1 spike, see `spikes/editor/README.md`). It is built on remark
+like `@okcms/core`. MDX nodes are atom nodes that keep their mdast unchanged. With `mergeBody`, the
+Astro and Next fixtures round-trip with zero changed lines. Tiptap's `marked`-based Markdown has no MDX
+support, and it lost tables and HTML in the same test.
 
 ## 12. Security
 

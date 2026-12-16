@@ -1,0 +1,38 @@
+---
+# Post shown on the homepage
+title: "Hello, world"
+pubDate: 2024-03-01
+tags: [news, release]   # keep short
+draft: false
+cover:
+  src: /uploads/cover.jpg
+  alt: 'A cat'
+---
+import Callout from '../../components/Callout.astro';
+import { YouTube } from '@astro-community/astro-embed-youtube';
+
+# Hello, world
+
+This is *the* first post. It has __strong__ text, `inline code`
+and a [link](https://example.com "Example").
+
+* first item
+* second item
+    * nested with 4 spaces
+
+<Callout type="info">
+  Callouts can contain **markdown**.
+</Callout>
+
+| Name | Value |
+|------|------:|
+| a    | 1     |
+| b    | 22    |
+
+```ts title="example.ts"
+export const answer = 42;
+```
+
+<YouTube id="dQw4w9WgXcQ" />
+
+Final paragraph with an expression: {props.year}.
