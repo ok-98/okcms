@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "locales": {
+    "default": "en",
+    "available": [
+      "en"
+    ]
+  },
+  "collections": {
+    "pages": {
+      "label": "Start pages",
+      "kind": "folder",
+      "path": "src/content/docs",
+      "format": "mdx",
+      "i18n": "none",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "text",
+          "help": "Shown in search results and link previews."
+        },
+        "sidebar": {
+          "type": "object",
+          "fields": {
+            "order": {
+              "type": "number",
+              "help": "Position in its sidebar group."
+            },
+            "label": {
+              "type": "string",
+              "help": "Sidebar text, if different from the title."
+            }
+          }
+        },
+        "body": {
+          "type": "richtext"
+        }
+      }
+    },
+    "guides": {
+      "label": "Guides",
+      "kind": "folder",
+      "path": "src/content/docs/guides",
+      "format": "mdx",
+      "i18n": "none",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "text",
+          "help": "Shown in search results and link previews."
+        },
+        "sidebar": {
+          "type": "object",
+          "fields": {
+            "order": {
+              "type": "number",
+              "help": "Position in its sidebar group."
+            },
+            "label": {
+              "type": "string",
+              "help": "Sidebar text, if different from the title."
+            }
+          }
+        },
+        "body": {
+          "type": "richtext"
+        }
+      }
+    },
+    "reference": {
+      "label": "Reference",
+      "kind": "folder",
+      "path": "src/content/docs/reference",
+      "format": "mdx",
+      "i18n": "none",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "text",
+          "help": "Shown in search results and link previews."
+        },
+        "sidebar": {
+          "type": "object",
+          "fields": {
+            "order": {
+              "type": "number",
+              "help": "Position in its sidebar group."
+            },
+            "label": {
+              "type": "string",
+              "help": "Sidebar text, if different from the title."
+            }
+          }
+        },
+        "body": {
+          "type": "richtext"
+        }
+      }
+    }
+  },
+  "components": {
+    "Aside": {
+      "props": {
+        "type": {
+          "type": "select",
+          "options": [
+            "note",
+            "tip",
+            "caution",
+            "danger"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "children": true
+    },
+    "Steps": {
+      "props": {},
+      "children": true
+    },
+    "Tabs": {
+      "props": {},
+      "children": true
+    },
+    "TabItem": {
+      "props": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "children": true
+    },
+    "Card": {
+      "props": {
+        "title": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        }
+      },
+      "children": true
+    },
+    "CardGrid": {
+      "props": {},
+      "children": true
+    }
+  }
+}

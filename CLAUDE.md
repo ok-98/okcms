@@ -17,9 +17,11 @@ pnpm dev:example                                 # build admin, then okcms dev o
 node packages/cli/src/cli.ts dev --root <site>   # okcms dev on any site folder
 pnpm --filter @okcms/admin dev                   # Vite with HMR; proxies /api to okcms dev on :4321
 pnpm --filter @okcms/worker dev:fake             # hosted Worker against a fake GitHub (worker/dev/fake-github.ts)
+pnpm docs:dev                                    # docs site (Starlight) with live reload
+pnpm docs:build                                  # build the docs; fails on broken pages
 ```
 
-There is no linter. Before calling work done, run `pnpm test` and `pnpm typecheck`. Also build the admin (`pnpm --filter @okcms/admin build`) when it changed.
+There is no linter. Before calling work done, run `pnpm test` and `pnpm typecheck`, and update the docs (see below). Also build the admin (`pnpm --filter @okcms/admin build`) when it changed.
 
 ## Architecture
 
@@ -58,4 +60,12 @@ There is no linter. Before calling work done, run `pnpm test` and `pnpm typechec
   - Pasted MDX is rebuilt from its source, and pasted code is refused (`pastedAttrs`).
 - **Links** in the editor never get an unsafe href (`editor/href.ts`).
 
-Each of `packages/core`, `packages/server` and `packages/admin` has its own CLAUDE.md with package-level details and test helpers.
+## Docs: keep them current
+
+User docs live in `packages/docs/src/content/docs` (Starlight). They describe only what is implemented; plans belong in `docs/design.md`.
+
+- When a change alters user-facing behavior, update the matching docs page in the same commit. User-facing behavior means: schema keys, collection options or field types; `okcms dev` flags; roles; media adapters, their options or the upload-endpoint contract; hosting, deploy steps, env vars or secrets; editor features users need to know about.
+- `packages/docs/CLAUDE.md` maps each page to its source files. Use it to find the page, and when adding a page, add it to that table.
+- After docs changes, run `pnpm docs:build` and `pnpm vitest run packages/core/test/docs.test.ts`. The test keeps the docs a valid okcms site.
+
+Each of `packages/core`, `packages/server`, `packages/admin` and `packages/docs` has its own CLAUDE.md with package-level details and test helpers.

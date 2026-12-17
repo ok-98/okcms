@@ -1,0 +1,67 @@
+---
+title: Translations
+description: Localized fields, file layouts per collection and outdated-translation tracking.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Locales
+
+The schema lists the site's languages. The default locale is the source that translations are made from.
+
+```json
+"locales": { "default": "en", "available": ["en", "de", "pl"] }
+```
+
+## Localized and shared fields
+
+Mark a top-level field with `"localized": true` to edit it per language. Fields without it are shared: they are edited in the default locale, and okcms copies them into every translation when it saves.
+
+```json
+"fields": {
+  "title": { "type": "string", "localized": true },
+  "pubDate": { "type": "date" },
+  "body": { "type": "richtext", "localized": true }
+}
+```
+
+Only top-level fields can be localized. To translate something inside an object or a list, make the whole top-level field localized.
+
+## File layouts
+
+Each collection picks how translations are stored with `i18n`. The examples use the collection path `src/content/posts`, the entry `hello` and the default locale `en`.
+
+| `i18n` | Default locale | German translation | Notes |
+| --- | --- | --- | --- |
+| `folder` | `src/content/posts/en/hello.mdx` | `src/content/posts/de/hello.mdx` | A folder per locale, including the default one. |
+| `suffix` | `src/content/posts/hello.mdx` | `src/content/posts/hello.de.mdx` | The default locale has no suffix. |
+| `inline` | `src/data/settings.json` | (same file) | One JSON file; each localized field holds `{ "en": …, "de": … }`. JSON only. |
+| `none` | `src/content/posts/hello.mdx` | (none) | No translations. This is the default. |
+
+For singletons, `path` is the file path, and the locale goes in the same place as for folders: `src/data/de/settings.json` with `folder`, `src/data/settings.de.json` with `suffix`.
+
+An `inline` file looks like this:
+
+```json
+{
+  "siteName": { "en": "My site", "de": "Meine Seite" },
+  "email": "hello@example.com"
+}
+```
+
+## Outdated translations
+
+When you save a translation, okcms stores a short hash of each source field it was translated from, under the `_okcms` key in that file. If the source changes later, the locale tabs and fields show where each translation stands:
+
+- **Up to date**: the source hasn't changed since the translation was saved.
+- **Source changed since translated**: the translation needs a look.
+- **Not translated**: the field or the whole translation doesn't exist yet.
+- **Not checked yet**: the translation was written outside okcms, so there is no record to compare with.
+
+Saving the translation again marks it up to date.
+
+<Aside type="caution">
+`_okcms` is reserved. Don't use it as a field name, and keep it in files when you edit them by hand. Your site can ignore it.
+</Aside>

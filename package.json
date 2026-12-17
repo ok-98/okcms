@@ -6,7 +6,9 @@
   "scripts": {
     "dev:example": "pnpm --filter @okcms/admin build && node packages/cli/src/cli.ts dev --root examples/blog",
     "test": "vitest run",
-    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/cli && tsc -p packages/admin"
+    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/cli && tsc -p packages/admin",
+    "docs:dev": "pnpm --filter @okcms/docs dev",
+    "docs:build": "pnpm --filter @okcms/docs build"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

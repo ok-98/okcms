@@ -1,0 +1,83 @@
+---
+title: Hosting
+description: Run okcms online on Cloudflare Workers and D1, so editors can work without GitHub.
+sidebar:
+  order: 3
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Online, okcms runs as a Cloudflare Worker with a D1 database for accounts, sessions and sites. It commits to your repositories through a GitHub App and sends sign-in emails with [Resend](https://resend.com). One deployment can serve many sites.
+
+## Try it locally first
+
+This needs no GitHub, Cloudflare or Resend account. In `packages/worker`:
+
+```sh
+pnpm build                  # admin → public/
+node dev/fake-github.ts     # fake GitHub with examples/blog, writes .dev.vars.fake
+pnpm dev:fake               # http://localhost:8787 (in a second terminal)
+```
+
+Open http://localhost:8787, choose **Connect a GitHub repository** and pick `acme/blog`. Sign-in links, including invites, are printed in the `pnpm dev:fake` log instead of being emailed.
+
+## Deploy
+
+<Steps>
+
+1. **Create a GitHub App** (GitHub → Settings → Developer settings → GitHub Apps → New):
+
+   - Homepage URL: `https://<your okcms domain>`
+   - Callback URL and Setup URL: `https://<your okcms domain>/github/setup`
+   - Turn on **Request user authorization (OAuth) during installation** and **Redirect on update**
+   - Webhook: off
+   - Repository permissions: **Contents: Read and write** (Metadata: Read is added automatically)
+   - Account permissions: **Email addresses: Read**
+   - Generate a client secret and a private key.
+
+2. **Collect the secrets** in a file outside the repository, for example `~/okcms.secrets.env`, one `NAME=value` per line:
+
+   | Name | Value |
+   | --- | --- |
+   | `GITHUB_APP_ID` | The app's ID. |
+   | `GITHUB_PRIVATE_KEY` | The contents of the `.pem` private key. |
+   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The app's OAuth client. |
+   | `GITHUB_APP_SLUG` | The app's URL name. |
+   | `RESEND_API_KEY` | For sign-in emails. |
+
+   Media secrets for your sites go in the same file; see [Media](/guides/media/#secrets).
+
+3. **Deploy** from `packages/worker` with your public URL:
+
+   ```sh
+   pnpm build
+   OKCMS_PUBLIC_URL=https://cms.example.com OKCMS_MAIL_FROM="okcms <login@example.com>" npx cf deploy --secrets-file ~/okcms.secrets.env
+   ```
+
+   `OKCMS_MAIL_FROM` must use a domain verified in Resend. The first deploy creates the D1 database `okcms`.
+
+4. **Create the tables.** `npx cf d1 list` shows the database ID; then run `npx cf d1 migrations apply <ID>`.
+
+5. **Connect a repository.** Open your URL and choose **Connect a GitHub repository**.
+
+</Steps>
+
+## Connecting a repository
+
+You install the GitHub App on a repository, and GitHub sends you back to okcms. You become the site's admin. Only people who are admins of the repository on GitHub can connect it, because connecting makes them admin of the okcms site.
+
+Sites are matched by GitHub's repository ID, so renaming or transferring the repository keeps the site, its members and its settings.
+
+## People
+
+Admins invite people under **People** with an email address and a role (see [Roles](/reference/roles/)). New people get an email with a sign-in link and never need a GitHub account. Changing the role of someone who is already a member doesn't send an email.
+
+Sign-in is invite-only:
+
+- Links are valid for 15 minutes and work once.
+- Sessions last 30 days and are extended while you use okcms.
+- Sign-in requests and invites are rate-limited per address, per IP and per inviter.
+
+<Aside>
+Commits made online name the signed-in person as the author, with their email address.
+</Aside>

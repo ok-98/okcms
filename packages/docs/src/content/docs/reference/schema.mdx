@@ -1,0 +1,72 @@
+---
+title: Schema
+description: Every option of .okcms/schema.json.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The schema is `.okcms/schema.json` in your repository. okcms checks it whenever it loads or saves it, and it lists every problem at once. The **Content model** page in the editor edits the same file. It keeps keys it doesn't know about, and the order of keys.
+
+```json
+{
+  "version": 1,
+  "locales": { "default": "en", "available": ["en", "de"] },
+  "media": {},
+  "collections": {},
+  "components": {}
+}
+```
+
+## Top level
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `version` | (required) | Always `1`. |
+| `locales` | `{ "default": "en", "available": ["en"] }` | `default` must be one of `available`. See [Translations](/guides/translations/). |
+| `media` | `{}` | Media libraries by name. See [Media](/guides/media/). |
+| `collections` | (required) | Collections by name. |
+| `components` | `{}` | MDX components by name. See [MDX components](/guides/mdx-components/). |
+| `plugins` | `[]` | Reserved for code plugins (planned, not used yet). |
+| `$schema` | | Allowed, for editor tooling. |
+
+Names of collections, libraries, components and fields use letters, digits, `_` and `-`, and must not start with a digit or `-`.
+
+## Collections
+
+```json
+"posts": {
+  "label": "Blog posts",
+  "kind": "folder",
+  "path": "src/content/posts",
+  "format": "mdx",
+  "i18n": "folder",
+  "fields": { "title": { "type": "string", "required": true } }
+}
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `label` | the name | Shown in the sidebar. |
+| `kind` | (required) | `folder`: one file per entry. `singleton`: one file, for example site settings. |
+| `path` | (required) | `folder`: the directory. `singleton`: the file path, without locale parts. Relative to the repository root, no `..`. |
+| `format` | (required) | `md`, `mdx` or `json`. |
+| `i18n` | `none` | `folder`, `suffix`, `inline` or `none`. See [Translations](/guides/translations/#file-layouts). |
+| `fields` | (required) | Fields by name. See [Field types](/reference/fields/). |
+
+Rules that are checked:
+
+- `inline` needs `format: "json"`.
+- An `md` or `mdx` collection has at most one `richtext` field, at the top level. It is the file's body; all other fields go in the frontmatter.
+- `_okcms` can't be a field name.
+
+## Entries
+
+In a `folder` collection, the entry's name is its file name without the extension (and without the locale part). Names start with a letter or digit and contain letters, digits, `.`, `_` and `-`. New entries get a name from their title, which you can change before saving.
+
+Files are written in the format they already have. okcms rewrites only the frontmatter lines and body blocks that changed, and keeps keys the schema doesn't know about.
+
+<Aside>
+The editor reloads the schema when `.okcms/schema.json` changes on disk, so you can edit it by hand while `okcms dev` is running.
+</Aside>

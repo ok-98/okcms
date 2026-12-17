@@ -1,0 +1,68 @@
+---
+title: Getting started
+description: Run okcms on your site, describe your content and edit it in the browser.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+`okcms dev` opens an editor for a site folder on your machine. It writes files straight to disk, and you commit them with git as usual. The same editor runs online for people without GitHub accounts; see [Hosting](/guides/hosting/).
+
+<Aside type="note">
+okcms isn't published to npm yet. Until it is, run it from a checkout of the repository. You need Node 24 or newer and pnpm.
+</Aside>
+
+<Steps>
+
+1. Get okcms and build the editor:
+
+   ```sh
+   git clone https://github.com/ok-98/okcms.git
+   cd okcms
+   pnpm install
+   pnpm --filter @okcms/admin build
+   ```
+
+2. Start it on your site's folder:
+
+   ```sh
+   node packages/cli/src/cli.ts dev --root ../my-site
+   ```
+
+   Open http://localhost:4321. To try it without a site of your own, run `pnpm dev:example` instead, which opens the example blog in `examples/blog`.
+
+3. Describe your content in `.okcms/schema.json` in your site's folder. You can do this in the editor under **Content model**, or by hand:
+
+   ```json
+   {
+     "version": 1,
+     "locales": { "default": "en", "available": ["en", "de"] },
+     "collections": {
+       "posts": {
+         "label": "Blog posts",
+         "kind": "folder",
+         "path": "src/content/posts",
+         "format": "mdx",
+         "i18n": "folder",
+         "fields": {
+           "title": { "type": "string", "localized": true, "required": true },
+           "pubDate": { "type": "date", "required": true },
+           "body": { "type": "richtext", "localized": true }
+         }
+       }
+     }
+   }
+   ```
+
+   This says posts live in `src/content/posts/<locale>/<entry>.mdx`, with a title and body per language and one shared date. All options are listed in the [schema reference](/reference/schema/).
+
+4. Edit an entry and save. okcms changes only the lines you edited: frontmatter comments, quoting, key order and the untouched parts of the body stay exactly as they were.
+
+5. Review the change with `git diff` and commit it.
+
+</Steps>
+
+## Next steps
+
+- [Translations](/guides/translations/): file layouts and outdated translations.
+- [Media](/guides/media/): where uploaded files go.
+- [Field types](/reference/fields/): everything a field can be.

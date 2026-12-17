@@ -1,0 +1,21 @@
+---
+title: Roles
+description: What admins, editors and reviewers can do on a site.
+sidebar:
+  order: 3
+---
+
+Roles apply online, per site. In `okcms dev` there is no sign-in and everything is allowed: whoever runs it can edit the files anyway.
+
+| | Admin | Editor | Reviewer |
+| --- | :---: | :---: | :---: |
+| Read entries and media | ✓ | ✓ | ✓ |
+| Create, edit and save entries | ✓ | ✓ | |
+| Upload and delete media | ✓ | ✓ | |
+| Add `import`/`export` or `{expressions}` to MDX | ✓ | | |
+| Edit the content model (`.okcms/schema.json`) | ✓ | | |
+| Invite, change and remove people | ✓ | | |
+
+- Whoever connects a repository becomes its admin, and so does any GitHub admin of that repository who connects it later. See [Hosting](/guides/hosting/#connecting-a-repository).
+- Editors can keep MDX code that's already in an entry. See [MDX components](/guides/mdx-components/#code-in-mdx-is-for-admins).
+- The server checks every request. The editor hides controls that a role can't use, but that is only for convenience.

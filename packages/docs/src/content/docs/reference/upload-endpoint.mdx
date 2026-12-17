@@ -1,0 +1,74 @@
+---
+title: Upload endpoint
+description: The contract between okcms and your own upload endpoint (http media libraries).
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+An `http` media library sends files to an endpoint you run. Your endpoint never learns about okcms users or sessions. It only checks short-lived **tickets** that okcms signs with the library's shared `secret`.
+
+```json
+"own": { "adapter": "http", "endpoint": "https://example.com/upload", "secret": "env:UPLOAD_SECRET" }
+```
+
+`examples/upload-endpoint/server.ts` in the repository implements all of this in about 70 lines of Node without dependencies.
+
+## Tickets
+
+A ticket is a JWT signed with HS256, using the shared secret as the key. It arrives as `Authorization: Bearer <ticket>` and is valid for 5 minutes. Your endpoint must:
+
+1. check the signature, and that the header's `alg` is `HS256`;
+2. check that `exp` is in the future;
+3. check that `action` matches the request.
+
+Claims in every ticket:
+
+| Claim | Meaning |
+| --- | --- |
+| `action` | `upload`, `list` or `delete`. |
+| `library` | The library's name in the schema. |
+| `iat`, `exp` | Issued at and expiry, in seconds since 1970. |
+
+## Upload (required)
+
+The browser sends `POST <endpoint>` as `multipart/form-data`, with the file in the field `file`. The ticket adds:
+
+| Claim | Meaning |
+| --- | --- |
+| `name` | A cleaned file name, for example `cat-photo.jpg`. okcms has already checked its extension against the library's allowed types. |
+| `type` | The MIME type for that extension. |
+| `size` | The size in bytes that okcms approved. Refuse files of any other size. |
+| `user` | The uploader's email address (`local` in `okcms dev`). |
+
+Answer `200` with JSON that contains the file's public URL. okcms stores that URL in the field:
+
+```json
+{ "url": "https://cdn.example.com/files/1a2b3c4d-cat-photo.jpg" }
+```
+
+To refuse an upload, answer with an error status and `{ "error": "message" }`; okcms shows the message to the user.
+
+Because the browser posts directly to your endpoint, it must answer CORS: allow your okcms origin, the `POST` method and the `authorization` header.
+
+## List (optional)
+
+The okcms server sends `GET <endpoint>` with a `list` ticket, plus `prefix` and `cursor` query parameters when the media page needs them. Answer:
+
+```json
+{
+  "items": [{ "key": "1a2b3c4d-cat-photo.jpg", "url": "https://cdn.example.com/files/1a2b3c4d-cat-photo.jpg", "size": 48213, "modified": "2026-12-18T10:00:00Z" }],
+  "cursor": "optional, for the next page"
+}
+```
+
+`size` and `modified` are optional. Answer `404` or `405` if you don't support listing; the library then shows no existing files, and uploading still works.
+
+## Delete (optional)
+
+The okcms server sends `DELETE <endpoint>/<key>`, with the key URL-encoded, and a `delete` ticket whose claims also include `key` and `user`. Check that the ticket's `key` matches the path, then answer `204` (or any `2xx`). Answer `404` or `405` if you don't support deleting; okcms then tells the user the library can't delete.
+
+<Aside type="caution">
+Keep the secret out of your repository. In okcms it is a reference (`env:UPLOAD_SECRET`), and on your endpoint it belongs in the environment as well.
+</Aside>

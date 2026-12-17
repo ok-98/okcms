@@ -1,0 +1,28 @@
+---
+title: CLI
+description: okcms dev, the local editor.
+sidebar:
+  order: 4
+---
+
+```sh
+okcms dev [--root <site dir>] [--port 4321]
+```
+
+Until okcms is on npm, run it from a checkout as `node packages/cli/src/cli.ts dev …`, after building the editor once with `pnpm --filter @okcms/admin build`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--root` | `.` | The site's folder, the one containing `.okcms/schema.json`. |
+| `--port` | `4321` | Port on `127.0.0.1`. |
+| `-h`, `--help` | | Show usage. |
+
+`okcms dev` reads and writes files in the site folder directly. It doesn't commit; review the changes with `git diff` and commit them yourself. When files change on disk, for example after `git pull`, open pages notice and reload what changed.
+
+Media secrets (`env:NAME` in the schema) come from its environment. See [Media](/guides/media/#secrets).
+
+## Security
+
+- It listens only on `127.0.0.1`.
+- It answers only requests whose `Host` (and `Origin`, if there is one) is `localhost`, `127.0.0.1` or `[::1]` on its port. This blocks other websites open in your browser, including DNS-rebinding tricks.
+- Anyone who can open the page can edit the site. Don't expose the port.

@@ -1,0 +1,95 @@
+---
+title: Media
+description: Media libraries in the repository, in an S3-compatible bucket or behind your own upload endpoint.
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A site can have several media libraries. `image` and `file` fields pick one with `"library"`:
+
+```json
+"media": {
+  "repo": { "adapter": "git", "dir": "public/uploads", "publicPath": "/uploads" },
+  "cdn": {
+    "adapter": "s3",
+    "endpoint": "https://<account>.r2.cloudflarestorage.com",
+    "bucket": "assets",
+    "publicUrl": "https://cdn.example.com",
+    "accessKeyId": "<key id>",
+    "secretAccessKey": "env:CDN_SECRET"
+  },
+  "own": { "adapter": "http", "endpoint": "https://example.com/okcms-upload", "secret": "env:UPLOAD_SECRET" }
+},
+"collections": {
+  "posts": {
+    "fields": { "cover": { "type": "image", "library": "repo" } }
+  }
+}
+```
+
+A field stores the file's public URL as a string.
+
+## git: files in the repository
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `dir` | `public/uploads` | Folder in the repository. |
+| `publicPath` | `/uploads` | URL path the site serves that folder at. |
+
+Uploads from a field are kept in the browser and committed together with the entry they belong to, so no file is committed without its entry. Uploads on the library's media page are committed right away. File names are cleaned up (`Cat Photo.JPG` becomes `cat-photo.jpg`); if the name is taken, a short random part is added.
+
+## s3: R2, S3, B2, MinIO and others
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `endpoint` | (required) | The S3 API URL, without the bucket. |
+| `bucket` | (required) | Bucket name. Requests use path-style URLs. |
+| `publicUrl` | (required) | Where the bucket's files are publicly served. |
+| `accessKeyId` | (required) | The access key ID, written as it is. |
+| `secretAccessKey` | (required) | Must be `env:NAME`. |
+| `region` | `auto` | Signing region. |
+| `prefix` | `uploads/` | Key prefix for uploads and listing. |
+
+The browser uploads straight to the bucket with a presigned URL that is valid for 10 minutes and signs the file's exact size. Keys look like `uploads/2026/12/cat-photo-1a2b3c.jpg`, so they never collide or overwrite anything.
+
+The bucket's CORS rules must allow `PUT` from your okcms origin, with the `content-type` and `content-length` headers.
+
+<Aside>
+The access key ID isn't a secret: it is part of every upload URL. That's why okcms refuses `env:` for it. Only the secret access key stays on the server.
+</Aside>
+
+## http: your own endpoint
+
+| Option | Meaning |
+| --- | --- |
+| `endpoint` | Your endpoint's URL (`http` or `https`). |
+| `secret` | Must be `env:NAME`. Shared with your endpoint, which uses it to check okcms's tickets. |
+
+okcms gives the browser a ticket that is valid for 5 minutes, and the browser posts the file to your endpoint with it. Your endpoint decides where the file goes and answers with its public URL. Listing and deleting are optional. The full contract is in [Upload endpoint](/reference/upload-endpoint/), and `examples/upload-endpoint/server.ts` is a working example without dependencies.
+
+## Secrets
+
+Secrets never go in the schema, only references to them: `"env:NAME"`. Names use `A-Z`, `0-9` and single underscores.
+
+- **`okcms dev`** reads them from its environment, so start it with, for example, `CDN_SECRET=… node packages/cli/src/cli.ts dev`.
+- **Online**, each site has its own. `env:CDN_SECRET` in the site `my-blog` reads the Worker secret `MEDIA_MY_BLOG__CDN_SECRET`: the site id upper-cased, `-` replaced by `_`, then two underscores and the name. One site can't read another site's secrets.
+
+## File types and size
+
+By default a library takes `jpg`, `jpeg`, `png`, `gif`, `webp`, `avif`, `pdf`, `mp4`, `webm`, `mp3`, `wav`, `txt`, `csv`, `zip`, `docx` and `xlsx`, up to 20 MB. Change that per library:
+
+```json
+"logos": { "adapter": "git", "dir": "public/logos", "publicPath": "/logos", "extensions": ["svg", "png"], "maxSize": 2000000 }
+```
+
+`maxSize` is in bytes. SVG is off by default because a browser can run scripts inside it; turn it on only for libraries whose uploaders you trust.
+
+## The media page
+
+Each library has a page in the sidebar. There you can browse its files, upload by choosing files or dropping them anywhere on the page, and delete files. Reviewers can only browse.
+
+<Aside type="caution">
+Deleting doesn't check which entries still use a file. Pages that use it will show a broken link.
+</Aside>

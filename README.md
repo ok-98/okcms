@@ -29,7 +29,11 @@ node packages/cli/src/cli.ts dev --root ../my-site
 
 ## Online editing
 
-The hosted server runs on Cloudflare Workers with D1. It commits through a GitHub App and sends login emails with Resend. For setup and media configuration, see [packages/worker/README.md](packages/worker/README.md).
+The hosted server runs on Cloudflare Workers with D1. It commits through a GitHub App and sends login emails with Resend. See the [hosting guide](packages/docs/src/content/docs/guides/hosting.mdx).
+
+## Documentation
+
+The docs site is in `packages/docs` (Starlight). Run `pnpm docs:dev` to read it locally, or browse the pages in [packages/docs/src/content/docs](packages/docs/src/content/docs).
 
 ## Repository layout
 
@@ -40,6 +44,7 @@ The hosted server runs on Cloudflare Workers with D1. It commits through a GitHu
 | `packages/admin` | Editor UI (React, Milkdown) |
 | `packages/cli` | `okcms dev` |
 | `packages/worker` | Cloudflare Worker deployment |
+| `packages/docs` | Documentation site (Starlight), itself editable with okcms |
 | `examples/blog` | Example site |
 | `examples/upload-endpoint` | Example custom media endpoint |
 | `docs/design.md` | Design document |

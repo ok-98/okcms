@@ -1,0 +1,32 @@
+# @okcms/docs
+
+User documentation, built with Astro and Starlight. Pages are in `src/content/docs`; `/guides` and `/reference` fill their sidebar groups automatically, in `sidebar.order` order. Start pages are listed in `astro.config.mjs`.
+
+## Page ↔ source of truth
+
+When the code on the right changes in a way users notice, update the page on the left in the same commit. Check every fact against the code, never against `docs/design.md`.
+
+| Page | Source files |
+| --- | --- |
+| `index.mdx` | `README.md` |
+| `getting-started.mdx` | `packages/cli/src/cli.ts`, `examples/blog`, root `package.json` scripts |
+| `guides/translations.mdx` | `packages/core/src/i18n.ts`, locale status labels in `packages/admin/src/EntryEditor.tsx` |
+| `guides/media.mdx` | `packages/server/src/media.ts` (options, defaults, `TYPES`, `MAX_SIZE`), secret naming in `packages/server/src/hosted.ts`, `packages/admin/src/Media.tsx` |
+| `guides/hosting.mdx` | `packages/worker/cloudflare.config.ts`, `packages/worker/dev/`, `packages/server/src/hosted.ts` |
+| `guides/mdx-components.mdx` | `components` in `packages/core/src/schema.ts`, `mdxCode` in `packages/core/src/body.ts`, `ContentService.save`, `packages/admin/src/editor/` |
+| `reference/schema.mdx` | `SchemaDef`, `CollectionDef` and `parseSchema` in `packages/core/src/schema.ts`, `ENTRY_NAME` in `i18n.ts` |
+| `reference/fields.mdx` | the `Field` union and `fieldValidator` in `packages/core/src/schema.ts`, `packages/admin/src/FieldInput.tsx` |
+| `reference/roles.mdx` | `can` in `packages/server/src/app.ts`, members routes in `hosted.ts` |
+| `reference/cli.mdx` | `packages/cli/src/cli.ts` |
+| `reference/upload-endpoint.mdx` | `ticket`, `createUpload`, `list` and `delete` in `packages/server/src/media.ts`, `examples/upload-endpoint/server.ts` |
+
+Features that are accepted but not built yet (`plugins`, `custom` widgets, `default`, `slug.from`) are labeled as such. Change that wording when they ship.
+
+## Writing pages
+
+- Use `.mdx` with frontmatter `title`, `description` and, in guides and reference, `sidebar.order`.
+- Use Starlight components (`Aside`, `Steps`, `Tabs`/`TabItem`, `Card`/`CardGrid`) through `import { … } from '@astrojs/starlight/components';`. Don't use `:::note` directives: okcms's editor doesn't understand them.
+- The docs are an okcms site (`.okcms/schema.json`, edited with `okcms dev --root packages/docs`). A new folder of pages needs a matching collection there, and a new component needs an entry in `components`. `packages/core/test/docs.test.ts` fails if a page doesn't belong to exactly one collection, doesn't save unchanged, or breaks the schema.
+- Link between pages with absolute paths and a trailing slash: `/guides/media/#secrets`.
+
+Check with `pnpm docs:build` from the repo root.

@@ -1,0 +1,48 @@
+---
+title: MDX components
+description: Let editors insert your site's components into MDX bodies, and what they can't add.
+sidebar:
+  order: 4
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+In `mdx` collections, the body can contain your site's components. Declare them under `components` in the schema, and the rich-text toolbar gets an **Insert component…** menu:
+
+```json
+"components": {
+  "Callout": {
+    "props": { "type": { "type": "select", "options": ["info", "warn"] } },
+    "children": true
+  },
+  "YouTube": { "props": { "id": { "type": "string" } } }
+}
+```
+
+- `props` uses the same [field types](/reference/fields/) as collections. They prefill the component's source when it is inserted.
+- `children: true` means the component wraps text: `<Callout type="info">…</Callout>`. Without it the component is inserted self-closing: `<YouTube id="" />`.
+
+A `richtext` field can limit which components it offers:
+
+```json
+"body": { "type": "richtext", "components": ["Callout"] }
+```
+
+Without `components` the field offers all of them. Each name must be declared in the schema's `components`.
+
+## How components appear in the editor
+
+Every MDX element (components, `import` and `export` lines, `{expressions}`) shows as a card with its source. **Edit source** changes it. okcms never rewrites MDX it doesn't edit, so components you wrote by hand survive saving byte for byte.
+
+Your site still has to provide the components. Import them in the file, or pass them to your MDX renderer. When a translation is started, okcms copies the source's `import` and `export` lines into it, so components keep working in every language.
+
+## Code in MDX is for admins
+
+`import`/`export` lines and `{expressions}`, including expressions in attributes like `<Box title={x} />`, run as JavaScript when your site is built. Builds often run with deploy secrets available, so okcms treats this as code, not content:
+
+- **Admins** (and everyone in `okcms dev`) can add and change it.
+- **Editors** can keep code that is already in the entry, in any of its languages, but saving new or changed code is refused. Plain components with text attributes, like `<Callout type="info">`, are always fine.
+
+<Aside>
+Pasting is checked too. MDX pasted from another page is rebuilt from the source its card shows, and pasted imports, exports and expressions are dropped.
+</Aside>
