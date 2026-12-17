@@ -4,11 +4,13 @@ export type Route =
   | { view: "home" }
   | { view: "collection"; collection: string }
   | { view: "entry"; collection: string; entry: string; locale?: string }
-  | { view: "schema"; collection?: string };
+  | { view: "schema"; collection?: string }
+  | { view: "members" };
 
 /** Hash routes: #/c/<collection>[/<entry>[/<locale>]] and #/schema[/<collection>] */
 function parse(): Route {
   const [kind, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (kind === "members") return { view: "members" };
   if (kind === "schema") return { view: "schema", collection: a };
   if (kind === "c" && a && b) return { view: "entry", collection: a, entry: b, locale: c };
   if (kind === "c" && a) return { view: "collection", collection: a };

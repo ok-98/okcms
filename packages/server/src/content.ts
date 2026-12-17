@@ -58,14 +58,17 @@ const isObject = (v: unknown): v is Record<string, any> => typeof v === "object"
 /** Reads and writes entries of one site through a Backend. Stateless apart from the schema cache. */
 export class ContentService {
   private backend: Backend;
+  private parsedSchema?: Promise<Schema>;
+  /** One instance per request: the schema is read and parsed once. */
   constructor(backend: Backend) {
     this.backend = backend;
   }
 
-  async schema(): Promise<Schema> {
-    const file = await this.backend.readFile(SCHEMA_PATH);
-    if (!file) throw new NotFoundError(`${SCHEMA_PATH} not found`);
-    return parseSchema(JSON.parse(file.content));
+  schema(): Promise<Schema> {
+    return (this.parsedSchema ??= this.backend.readFile(SCHEMA_PATH).then((file) => {
+      if (!file) throw new NotFoundError(`${SCHEMA_PATH} not found`);
+      return parseSchema(JSON.parse(file.content));
+    }));
   }
 
   /** schema.json as written (no defaults filled in), for the schema builder. null if missing. */
@@ -92,6 +95,7 @@ export class ContentService {
     const content = serializeFile(parsed, raw as EntryData);
     if (file && content === file.content) return { changed: [] as string[] };
     await this.backend.commit({ changes: [{ path: SCHEMA_PATH, content }], message: "okcms: update schema", baseShas: { [SCHEMA_PATH]: baseSha } });
+    this.parsedSchema = undefined;
     return { changed: [SCHEMA_PATH] };
   }
 
@@ -115,12 +119,14 @@ export class ContentService {
       if (hit) byEntry.set(hit.entry, [...(byEntry.get(hit.entry) ?? []), hit.locale]);
     }
     const titleKey = Object.keys(c.fields).find((k) => c.fields[k]!.type === "string");
-    const out: EntrySummary[] = [];
-    for (const [entry, locales] of byEntry) {
-      const view = await this.get(collection, entry);
-      const data = view.locales[schema.locales.default] ?? Object.values(view.locales)[0];
-      out.push({ entry, title: titleKey ? (data?.[titleKey] as string | undefined) : undefined, locales: c.i18n === "inline" ? Object.keys(view.locales) : locales });
-    }
+    // In parallel, so a remote backend can batch the reads.
+    const out: EntrySummary[] = await Promise.all(
+      [...byEntry].map(async ([entry, locales]) => {
+        const view = await this.get(collection, entry);
+        const data = view.locales[schema.locales.default] ?? Object.values(view.locales)[0];
+        return { entry, title: titleKey ? (data?.[titleKey] as string | undefined) : undefined, locales: c.i18n === "inline" ? Object.keys(view.locales) : locales };
+      }),
+    );
     return out.sort((a, b) => a.entry.localeCompare(b.entry));
   }
 
@@ -254,8 +260,11 @@ export class ContentService {
       return out;
     }
 
-    for (const locale of available) {
-      const parsed = await load(entryPath(c, entry, locale, schema.locales));
+    const paths = available.map((locale) => entryPath(c, entry, locale, schema.locales));
+    for (const p of paths) out.shas[p] = null; // keys in locale order, whatever order the reads finish in
+    const all = await Promise.all(paths.map(load));
+    for (const [i, locale] of available.entries()) {
+      const parsed = all[i];
       if (!parsed) continue;
       out.parsed[locale] = parsed;
       out.data[locale] = this.logical(c, parsed);

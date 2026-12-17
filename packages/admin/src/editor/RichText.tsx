@@ -19,7 +19,7 @@ import { gfm } from "@milkdown/kit/preset/gfm";
 import { callCommand, getMarkdown } from "@milkdown/kit/utils";
 import type { Schema } from "@okcms/core";
 import { useEffect, useRef, useState } from "react";
-import { codeWithMeta, componentTemplate, insertBlock, mdxPlugins } from "./mdx.ts";
+import { codeWithMeta, componentTemplate, insertBlock, isSafeHref, mdxPlugins, safeLinks } from "./mdx.ts";
 
 interface Props {
   /** Initial Markdown/MDX. Remount (key) to load a different document. */
@@ -73,6 +73,7 @@ export function RichText({ value, onChange, mdx, components, readOnly, label }: 
       .use(commonmark)
       .use(gfm)
       .use(codeWithMeta)
+      .use(safeLinks)
       .use(history)
       .use(clipboard)
       .use(cursor) // gap cursor between component cards
@@ -100,7 +101,9 @@ export function RichText({ value, onChange, mdx, components, readOnly, label }: 
   const run = (key: any, payload?: unknown) => editor.current?.action(callCommand(key, payload));
   const link = () => {
     const href = prompt("Link address (https://… or /path)");
-    if (href) run(toggleLinkCommand.key, { href });
+    if (!href) return;
+    if (!isSafeHref(href)) return alert("Links must start with https://, mailto:, / or #.");
+    run(toggleLinkCommand.key, { href });
   };
   const insert = (name: string) => {
     try {

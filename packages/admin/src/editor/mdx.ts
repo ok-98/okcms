@@ -6,8 +6,11 @@ import { mdxToMarkdown } from "mdast-util-mdx";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
-import { codeBlockSchema } from "@milkdown/kit/preset/commonmark";
+import { codeBlockSchema, linkSchema } from "@milkdown/kit/preset/commonmark";
 import { $node, $remark, $view } from "@milkdown/kit/utils";
+import { isSafeHref } from "./href.ts";
+
+export { isSafeHref };
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
@@ -184,3 +187,19 @@ export function insertBlock(ctx: Ctx, source: string) {
   view.dispatch(view.state.tr.replaceSelectionWith(type.create({ node: parseBlock(source) })).scrollIntoView());
   view.focus();
 }
+
+
+/**
+ * Links render with a safe href and never open in the admin itself. The stored Markdown keeps the
+ * original target, so nothing is lost; it just cannot run script in the admin origin.
+ */
+export const safeLinks = linkSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+  return {
+    ...base,
+    toDOM: (mark) => {
+      const href = String(mark.attrs.href ?? "");
+      return ["a", { href: isSafeHref(href) ? href : "#", title: mark.attrs.title || (isSafeHref(href) ? null : `Blocked link: ${href}`), target: "_blank", rel: "noopener noreferrer nofollow" }];
+    },
+  };
+});

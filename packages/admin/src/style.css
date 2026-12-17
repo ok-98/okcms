@@ -109,7 +109,23 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .sidebar a[aria-current="page"] { color: var(--ink); background: var(--pencil-wash); font-weight: 600; }
 .sidebar .wordmark { font: 600 var(--step-1) / 1 var(--text); color: var(--ink); letter-spacing: -0.01em; padding: 4px 10px 20px; }
 .sidebar .wordmark:hover { background: none; }
-.sidebar .sidebar-model { margin-top: auto; border-top: 1px solid var(--rule); border-radius: 0; padding-top: 14px; }
+.sidebar-foot { margin-top: auto; border-top: 1px solid var(--rule); padding-top: 10px; display: grid; gap: 2px; }
+.account { display: grid; gap: 2px; padding: 12px 10px 0; font-size: var(--step--1); }
+.account-site { font-weight: 600; }
+.account-user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account button.link { justify-self: start; margin-top: 6px; }
+.account select { font-size: var(--step--1); }
+
+.signin { max-width: 26rem; margin: 14vh auto; padding: 0 24px; }
+.signin .wordmark { font: 600 var(--step-1) / 1 var(--text); margin: 0 0 40px; }
+.signin form { display: grid; gap: 8px; }
+.signin form .field-label { margin: 8px 0 0; }
+.signin button.primary { justify-self: start; margin-top: 8px; }
+.signin-dev { margin-top: 32px; font-size: var(--step--1); }
+
+.invite { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem) auto; gap: 10px; margin-bottom: 12px; max-width: 62rem; }
+.members { list-style: none; padding: 0; margin: 20px 0 0; border-top: 1px solid var(--rule); max-width: 62rem; }
+.members li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--rule); }
 
 .main { min-width: 0; }
 .page { max-width: 860px; padding: 40px 48px 96px; }
@@ -376,7 +392,9 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--rule); padding: 10px; }
   .sidebar .wordmark { padding: 7px 10px; }
-  .sidebar .sidebar-model { margin: 0 0 0 auto; border: 0; padding-top: 7px; }
+  .sidebar-foot { margin: 0 0 0 auto; border: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; }
+  .account { padding: 0 10px; }
+  .invite, .members li { grid-template-columns: 1fr; }
   .page, .editor { padding-left: 20px; padding-right: 20px; }
   .pair, .grid-2, .builder-split, .field-row-more { grid-template-columns: 1fr; }
   .field-row-main { grid-template-columns: 1fr 1fr; }

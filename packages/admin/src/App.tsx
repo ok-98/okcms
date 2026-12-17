@@ -1,6 +1,7 @@
 import type { Schema } from "@okcms/core";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, BASE } from "./api.ts";
+import { Members } from "./Account.tsx";
+import { ApiError, account, api, BASE, type Me, type SiteInfo } from "./api.ts";
 import { EntryEditor } from "./EntryEditor.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { href, useRoute } from "./router.ts";
@@ -22,7 +23,15 @@ function useFileChanges(onChange: (path: string) => void) {
 
 type SchemaState = { status: "loading" } | { status: "ok"; schema: Schema } | { status: "missing" } | { status: "invalid"; message: string };
 
-export function App() {
+export interface Hosted {
+  me: Me;
+  site: SiteInfo;
+  switchSite(id: string): void;
+}
+
+/** `hosted` is set when signed in online; without it this is okcms dev on one machine. */
+export function App({ hosted }: { hosted?: Hosted }) {
+  const isAdmin = !hosted || hosted.site.role === "admin";
   const route = useRoute();
   const [state, setState] = useState<SchemaState>({ status: "loading" });
   const [changed, setChanged] = useState<FileChange>();
@@ -61,26 +70,38 @@ export function App() {
               {c.label ?? name}
             </a>
           ))}
-        <a className="sidebar-model" href="#/schema" aria-current={route.view === "schema" ? "page" : undefined}>
-          Content model
-        </a>
+        <div className="sidebar-foot">
+          {isAdmin && (
+            <a href="#/schema" aria-current={route.view === "schema" ? "page" : undefined}>
+              Content model
+            </a>
+          )}
+          {hosted && isAdmin && (
+            <a href="#/members" aria-current={route.view === "members" ? "page" : undefined}>
+              People
+            </a>
+          )}
+          {hosted && <Account hosted={hosted} />}
+        </div>
       </nav>
 
       <main className="main">
-        {route.view === "schema" ? (
+        {route.view === "members" && hosted && isAdmin ? (
+          <Members me={hosted.me} />
+        ) : route.view === "schema" && isAdmin ? (
           <SchemaBuilder selected={route.collection} onSaved={loadSchema} />
         ) : state.status === "loading" ? (
           <p className="quiet">Loading…</p>
         ) : state.status === "missing" ? (
-          <Empty title="This site has no content model yet" action={<a className="button primary" href="#/schema">Set up content model</a>}>
+          <Empty title="This site has no content model yet" action={isAdmin && <a className="button primary" href="#/schema">Set up content model</a>}>
             The content model says which kinds of content the site has (posts, pages, settings) and which fields they use. It is saved as .okcms/schema.json in your repository.
           </Empty>
         ) : state.status === "invalid" ? (
-          <Empty title="The content model has errors" action={<a className="button primary" href="#/schema">Fix in content model</a>}>
+          <Empty title="The content model has errors" action={isAdmin && <a className="button primary" href="#/schema">Fix in content model</a>}>
             {state.message}
           </Empty>
-        ) : route.view === "home" ? (
-          <Home schema={state.schema} />
+        ) : route.view !== "collection" && route.view !== "entry" ? (
+          <Home schema={state.schema} isAdmin={isAdmin} />
         ) : (
           <CollectionRoute schema={state.schema} route={route} changed={changed} />
         )}
@@ -106,9 +127,9 @@ function CollectionRoute({ schema, route, changed }: { schema: Schema; route: { 
   );
 }
 
-function Home({ schema }: { schema: Schema }) {
+function Home({ schema, isAdmin }: { schema: Schema; isAdmin: boolean }) {
   const entries = Object.entries(schema.collections);
-  if (!entries.length) return <Empty title="No collections yet" action={<a className="button primary" href="#/schema">Add a collection</a>} />;
+  if (!entries.length) return <Empty title="No collections yet" action={isAdmin && <a className="button primary" href="#/schema">Add a collection</a>} />;
   return (
     <div className="page">
       <h1 className="page-title">What do you want to edit?</h1>
@@ -120,6 +141,29 @@ function Home({ schema }: { schema: Schema }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function Account({ hosted }: { hosted: Hosted }) {
+  const { me, site, switchSite } = hosted;
+  const signOut = async () => {
+    await account.logout();
+    location.reload();
+  };
+  return (
+    <div className="account">
+      {me.sites.length > 1 ? (
+        <select aria-label="Site" value={site.id} onChange={(e) => switchSite(e.target.value)}>
+          {me.sites.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+      ) : (
+        <span className="account-site" title={`${site.owner}/${site.repo}`}>{site.name}</span>
+      )}
+      <span className="quiet account-user" title={me.user.email}>{me.user.name ?? me.user.email}</span>
+      <button className="link" onClick={signOut}>Sign out</button>
     </div>
   );
 }

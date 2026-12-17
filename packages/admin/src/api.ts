@@ -1,6 +1,28 @@
 import type { EntryData, Schema, TranslationState } from "@okcms/core";
 
-export const BASE = "/api/sites/local";
+/** API root of the site being edited ("local" under okcms dev). */
+export let BASE = "/api/sites/local";
+export const selectSite = (id: string) => void (BASE = `/api/sites/${encodeURIComponent(id)}`);
+
+export type Role = "admin" | "editor" | "reviewer";
+export interface SiteInfo {
+  id: string;
+  name: string;
+  owner: string;
+  repo: string;
+  branch: string;
+  role: Role;
+}
+export interface Me {
+  user: { id: string; email: string; name: string | null };
+  sites: SiteInfo[];
+}
+export interface Member {
+  id: string;
+  email: string;
+  name: string | null;
+  role: Role;
+}
 
 export interface EntrySummary {
   entry: string;
@@ -32,8 +54,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(BASE + path, { ...init, headers: { "content-type": "application/json" } });
+async function call<T>(path: string, init?: RequestInit, root = BASE): Promise<T> {
+  const res = await fetch(root + path, { ...init, headers: { "content-type": "application/json" } });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
@@ -47,4 +69,20 @@ export const api = {
   get: (collection: string, entry: string) => call<EntryView>(`/c/${collection}/${encodeURIComponent(entry)}`),
   save: (collection: string, entry: string, locales: Record<string, EntryData>, baseShas: EntryView["shas"]) =>
     call<{ changed: string[] }>(`/c/${collection}/${encodeURIComponent(entry)}`, { method: "PUT", body: JSON.stringify({ locales, baseShas }) }),
+};
+
+export const account = {
+  /** null: signed out; "local": okcms dev, no accounts. */
+  me: async (): Promise<Me | null | "local"> => {
+    const res = await fetch("/api/me");
+    if (res.status === 404) return "local";
+    if (res.status === 401) return null;
+    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));
+    return res.json();
+  },
+  login: (email: string) => call<{ ok: true }>("/auth/login", { method: "POST", body: JSON.stringify({ email }) }, ""),
+  logout: () => call<{ ok: true }>("/auth/logout", { method: "POST" }, ""),
+  members: () => call<Member[]>("/members"),
+  invite: (email: string, role: Role) => call<Member & { invited: boolean }>("/members", { method: "POST", body: JSON.stringify({ email, role }) }),
+  remove: (id: string) => call<{ ok: true }>(`/members/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };

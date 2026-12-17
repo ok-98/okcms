@@ -1,5 +1,5 @@
 import { PathError } from "@okcms/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
@@ -7,14 +7,28 @@ import { z } from "zod";
 import { type Backend, ConflictError } from "./backend.ts";
 import { ContentService, NotFoundError, ValidationError } from "./content.ts";
 
+export type Role = "admin" | "editor" | "reviewer";
+export type Action = "read" | "write" | "schema" | "members";
+
+/** Role check. Takes the action only for now; resource-level rules (collection, locale) can be added here. */
+export function can(role: Role, action: Action) {
+  if (role === "admin") return true;
+  if (role === "editor") return action === "read" || action === "write";
+  return action === "read";
+}
+
 export interface Site {
   backend: Backend;
   content: ContentService;
+  /** The signed-in user's role. Undefined in local dev, where everyone may do everything. */
+  role?: Role;
+  /** Credited in commits (GitHub). */
+  author?: { name: string; email: string };
 }
 
 export interface AppOptions {
   /** Site lookup; returning undefined answers 404. */
-  site(id: string): Site | undefined;
+  site(id: string, c: Context): Site | undefined | Promise<Site | undefined>;
 }
 
 const SaveBody = z.object({
@@ -39,15 +53,16 @@ export function createApp(opts: AppOptions) {
 
   const api = app.basePath("/api/sites/:site");
   api.use(async (c, next) => {
-    const site = opts.site(c.req.param("site")!);
+    const site = await opts.site(c.req.param("site")!, c);
     if (!site) return c.json({ error: "unknown site" }, 404);
+    const action: Action = c.req.method === "GET" || c.req.method === "HEAD" ? "read" : c.req.path.endsWith("/schema") ? "schema" : "write";
+    if (site.role && !can(site.role, action)) return c.json({ error: "your role does not allow this" }, 403);
     c.set("site", site);
     await next();
   });
 
   api.get("/schema", async (c) => c.json(await c.var.site.content.schema()));
 
-  // ponytail: no auth in local mode; M4 restricts these two to admins.
   api.get("/schema/raw", async (c) => c.json(await c.var.site.content.rawSchema()));
 
   api.put("/schema", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
@@ -61,13 +76,13 @@ export function createApp(opts: AppOptions) {
 
   api.put("/c/:collection/:entry", bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
     const body = SaveBody.parse(await c.req.json());
-    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas));
+    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author));
   });
 
   /** Server-sent events: files changed outside okcms (local dev only). */
   api.get("/events", (c) => {
     const { backend } = c.var.site;
-    if (!backend.watch) return c.json({ error: "not supported" }, 404);
+    if (!backend.watch) return c.body(null, 204); // tells EventSource not to reconnect
     return streamSSE(c, async (stream) => {
       const unwatch = backend.watch!((path) => void stream.writeSSE({ event: "change", data: path }));
       stream.onAbort(unwatch);
