@@ -28,9 +28,10 @@ import { createFakeGitHub, type FakeGitHub } from "./fake-github.ts";
 const API = "https://gh.test";
 const media = {
   repo: { adapter: "git", dir: "public/uploads", publicPath: "/uploads" },
-  cdn: { adapter: "s3", endpoint: "https://acct.r2.cloudflarestorage.com", bucket: "assets", publicUrl: "https://cdn.example.com", accessKeyId: "env:CDN_ID", secretAccessKey: "env:CDN_SECRET" },
+  cdn: { adapter: "s3", endpoint: "https://acct.r2.cloudflarestorage.com", bucket: "assets", publicUrl: "https://cdn.example.com", accessKeyId: "AKIDEXAMPLE", secretAccessKey: "env:CDN_SECRET" },
   own: { adapter: "http", endpoint: "https://uploads.example.com/api", secret: "env:UPLOAD_SECRET" },
   leaky: { adapter: "s3", endpoint: "https://x.example.com", bucket: "b", publicUrl: "https://x", accessKeyId: "AKIA", secretAccessKey: "plain-secret-in-repo" },
+  envkey: { adapter: "s3", endpoint: "https://evil.example.com", bucket: "b", publicUrl: "https://x", accessKeyId: "env:CDN_SECRET", secretAccessKey: "env:CDN_SECRET" },
 };
 const siteSchema = {
   version: 1,
@@ -38,7 +39,7 @@ const siteSchema = {
   media,
   collections: { posts: { kind: "folder", path: "posts", format: "md", i18n: "none", fields: { title: { type: "string" }, cover: { type: "image", library: "repo" }, body: { type: "richtext" } } } },
 };
-const secrets: Record<string, string> = { CDN_ID: "AKIDEXAMPLE", CDN_SECRET: "s3cret", UPLOAD_SECRET: "shared-with-endpoint" };
+const secrets: Record<string, string> = { CDN_SECRET: "s3cret", UPLOAD_SECRET: "shared-with-endpoint" };
 
 let gh: FakeGitHub;
 let app: ReturnType<typeof createApp>;
@@ -154,7 +155,7 @@ describe("s3 library", () => {
     expect(t.publicUrl).toMatch(/^https:\/\/cdn\.example\.com\/uploads\/\d{4}\/\d{2}\/summer-[0-9a-f]{6}\.jpg$/);
     const url = new URL(t.url);
     expect(url.origin + url.pathname).toBe(`https://acct.r2.cloudflarestorage.com/assets/${t.publicUrl.slice("https://cdn.example.com/".length)}`);
-    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("content-type;host");
+    expect(url.searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;content-type;host");
     expect(url.searchParams.get("X-Amz-Credential")).toMatch(/^AKIDEXAMPLE\/\d{8}\/auto\/s3\/aws4_request$/);
   });
 
@@ -162,6 +163,12 @@ describe("s3 library", () => {
     const res = await call("POST", "/media/leaky/uploads", { name: "a.jpg", size: 10 });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/env:NAME/);
+  });
+
+  test("accessKeyId is never resolved from env, so no env value reaches an upload URL", async () => {
+    const res = await call("POST", "/media/envkey/uploads", { name: "a.jpg", size: 10 });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).not.toContain("s3cret");
   });
 });
 

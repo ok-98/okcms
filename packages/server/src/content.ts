@@ -5,6 +5,7 @@ import {
   fromInline,
   META_KEY,
   mergeBody,
+  mdxCode,
   newFile,
   type ParsedFile,
   parseEntryPath,
@@ -154,6 +155,8 @@ export class ContentService {
     baseShas: Record<string, string | null> = {},
     author?: { name: string; email: string },
     media: { path: string; content: Uint8Array }[] = [],
+    /** False for editors: they may keep MDX code that is already in the entry, not add new code. */
+    allowCode = true,
   ) {
     const [schema, c] = await this.collection(collection);
     const { default: def, available } = schema.locales;
@@ -218,6 +221,13 @@ export class ContentService {
             body = mergeBody(parsed?.body ?? "", edited, { mdx: c.format === "mdx" });
           } catch (e) {
             throw new ValidationError([{ locale, path: bk, message: (e as Error).message }]);
+          }
+          // MDX code runs when the site builds (often in CI with secrets): only admins may add it.
+          // Code already in any locale of this entry stays allowed, so translations can copy it.
+          if (!allowCode && c.format === "mdx") {
+            const known = new Set(Object.values(files.parsed).flatMap((p) => [...mdxCode(p?.body ?? "")]));
+            if ([...mdxCode(body)].some((code) => !known.has(code)))
+              throw new ValidationError([{ locale, path: bk, message: "Only admins can add import/export or {expressions}: they run as code when the site is built" }]);
           }
         }
         write(entryPath(c, entry, locale, schema.locales), parsed, data, body);

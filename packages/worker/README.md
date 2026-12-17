@@ -42,16 +42,16 @@ Declared in `.okcms/schema.json`; `image` and `file` fields pick one with `"libr
 "media": {
   "repo": { "adapter": "git", "dir": "public/uploads", "publicPath": "/uploads" },
   "cdn":  { "adapter": "s3", "endpoint": "https://<account>.r2.cloudflarestorage.com", "bucket": "assets",
-            "publicUrl": "https://cdn.example.com", "accessKeyId": "env:CDN_KEY_ID", "secretAccessKey": "env:CDN_SECRET" },
+            "publicUrl": "https://cdn.example.com", "accessKeyId": "<key id>", "secretAccessKey": "env:CDN_SECRET" },
   "own":  { "adapter": "http", "endpoint": "https://example.com/okcms-upload", "secret": "env:UPLOAD_SECRET" }
 }
 ```
 
 - **git**: uploads from a field are committed together with the entry they belong to; uploads on the library's media page are committed right away.
-- **s3** (R2, S3, B2, MinIO…): the browser uploads straight to the bucket with a presigned URL. The bucket's CORS rules must allow `PUT` with a `content-type` header from your okcms origin.
+- **s3** (R2, S3, B2, MinIO…): the browser uploads straight to the bucket with a presigned URL. The bucket's CORS rules must allow `PUT` with `content-type` and `content-length` headers from your okcms origin.
 - **http**: your own endpoint. See `examples/upload-endpoint/server.ts` for the ticket check and the response format. Listing (`GET`) and deleting (`DELETE <endpoint>/<key>`, sent by the okcms server with a ticket for that key) are optional.
 
-Secrets are never written in the schema, only referenced as `env:NAME`. `okcms dev` reads them from its environment. Online, each site has its own: `env:CDN_SECRET` in site `my-blog` reads the Worker secret `MEDIA_MY_BLOG__CDN_SECRET` (site id upper-cased, `-` → `_`, then two underscores). Secret names are `A-Z`, `0-9` and single underscores.
+Secrets are never written in the schema, only referenced as `env:NAME`. The s3 `accessKeyId` is not a secret (it is part of every upload URL) and is written as it is. `okcms dev` reads them from its environment. Online, each site has its own: `env:CDN_SECRET` in site `my-blog` reads the Worker secret `MEDIA_MY_BLOG__CDN_SECRET` (site id upper-cased, `-` → `_`, then two underscores). Secret names are `A-Z`, `0-9` and single underscores.
 
 Each library has a page in the sidebar: browse, upload (drop files on it) and delete. Deleting does not check which entries still use a file.
 

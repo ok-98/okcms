@@ -127,7 +127,9 @@ export class MediaService {
       // Random part: keys are never overwritten (no existence check needed).
       const key = `${s3.prefix}${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${base}-${rand()}.${ext}`;
       const headers = { "content-type": type };
-      return { kind: "put", url: await presign({ ...s3, method: "PUT", key, headers, expires: 600 }), headers, publicUrl: `${s3.publicUrl}/${key}` };
+      // content-length is signed so the bucket rejects a body of any other size; the browser sets it itself.
+      const url = await presign({ ...s3, method: "PUT", key, headers: { ...headers, "content-length": String(file.size) }, expires: 600 });
+      return { kind: "put", url, headers, publicUrl: `${s3.publicUrl}/${key}` };
     }
     return { kind: "post", url: this.httpEndpoint(lib), token: await this.ticket(lib, name, { action: "upload", user, name: `${base}.${ext}`, type, size: file.size }) };
   }
@@ -224,13 +226,15 @@ export class MediaService {
     const publicUrl = str(lib, "publicUrl")?.replace(/\/+$/, "");
     if (!endpoint || !bucket || !publicUrl) throw new MediaError("s3 libraries need endpoint, bucket and publicUrl");
     const keyId = str(lib, "accessKeyId");
+    // The key ID travels in every presigned URL. Resolving it from env would let a schema send any env value to its endpoint.
+    if (keyId?.startsWith("env:")) throw new MediaError(`Write "accessKeyId" in the schema as it is: it is part of every upload URL, so it is not a secret`);
     return {
       endpoint,
       bucket,
       publicUrl,
       region: str(lib, "region") ?? "auto",
       prefix: str(lib, "prefix") ?? "uploads/",
-      accessKeyId: keyId?.startsWith("env:") ? this.env(lib, "accessKeyId") : (keyId ?? ""),
+      accessKeyId: keyId ?? "",
       secretAccessKey: this.env(lib, "secretAccessKey"),
     };
   }

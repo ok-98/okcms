@@ -56,6 +56,22 @@ export function mergeBody(original: string, edited: string, opts: { mdx: boolean
   return out + (lastIsOriginalLast ? original.slice(a[prevA]!.end) : original === "" || original.endsWith("\n") ? "\n" : "");
 }
 
+/**
+ * The parts of an MDX body that run as JavaScript when the site builds: import/export,
+ * {expressions} and attribute expressions. Returned as structural fingerprints, so callers can
+ * tell new code from code that was already there.
+ */
+export function mdxCode(text: string): Set<string> {
+  const found = new Set<string>();
+  const walk = (n: any) => {
+    if (n.type === "mdxjsEsm" || n.type === "mdxFlowExpression" || n.type === "mdxTextExpression") found.add(fingerprint(n));
+    for (const a of n.attributes ?? []) if (a.type === "mdxJsxExpressionAttribute" || (a.value && typeof a.value === "object")) found.add(fingerprint(a));
+    n.children?.forEach(walk);
+  };
+  walk(parsers.mdx.parse(text));
+  return found;
+}
+
 /** Longest common subsequence of two key lists → map from b-index to a-index. */
 /** Max cells of the LCS table (4 bytes each): bounds memory/CPU for hostile or huge inputs. */
 const MAX_TABLE = 1_000_000;

@@ -14,6 +14,7 @@ export { isSafeHref };
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { mdxCode } from "@okcms/core";
 
 const BLOCK_TYPES = ["mdxJsxFlowElement", "mdxjsEsm", "mdxFlowExpression"];
 const INLINE_TYPES = ["mdxJsxTextElement", "mdxTextExpression"];
@@ -40,6 +41,25 @@ export function parseBlock(source: string): string {
   return strip(children[0]);
 }
 
+/**
+ * Attributes for MDX pasted as HTML (also from other sites, so untrusted): the node is rebuilt from
+ * the source its card shows, and code (import/export, {expressions}) is refused. Internal
+ * copy & paste goes through here too; code blocks are moved with drag & drop or re-entered instead.
+ */
+export function pastedAttrs(json: string | null, inline: boolean): { node: string } | false {
+  try {
+    const source = nodeSource(json ?? "");
+    if (mdxCode(source).size) return false;
+    if (!inline) return { node: parseBlock(source) };
+    // Alone on a line an element parses as a block, so parse it after some text.
+    const [p, ...rest] = (parser.parse(`x ${source}`) as Root).children;
+    const [text, n, ...more] = p?.type === "paragraph" ? p.children : [];
+    return text?.type === "text" && text.value === "x " && n && !rest.length && !more.length && INLINE_TYPES.includes(n.type) ? { node: strip(n) } : false;
+  } catch {
+    return false;
+  }
+}
+
 const restore = (state: any, json: string) => {
   const { type, children, value, ...props } = restoreJson(json);
   state.addNode(type, children, value, props);
@@ -53,7 +73,7 @@ export const mdxBlock = $node("mdxBlock", () => ({
   selectable: true,
   draggable: true,
   attrs: { node: { default: "{}" } },
-  parseDOM: [{ tag: "div[data-mdx]", getAttrs: (d: HTMLElement) => ({ node: d.getAttribute("data-mdx") }) }],
+  parseDOM: [{ tag: "div[data-mdx]", getAttrs: (d: HTMLElement) => pastedAttrs(d.getAttribute("data-mdx"), false) }],
   toDOM: (n) => ["div", { "data-mdx": n.attrs.node }],
   parseMarkdown: { match: (n) => BLOCK_TYPES.includes(n.type), runner: (state, n, type) => void state.addNode(type, { node: strip(n) }) },
   toMarkdown: { match: (n) => n.type.name === "mdxBlock", runner: (state, n) => restore(state, n.attrs.node) },
@@ -64,7 +84,7 @@ export const mdxInline = $node("mdxInline", () => ({
   inline: true,
   atom: true,
   attrs: { node: { default: "{}" } },
-  parseDOM: [{ tag: "span[data-mdx]", getAttrs: (d: HTMLElement) => ({ node: d.getAttribute("data-mdx") }) }],
+  parseDOM: [{ tag: "span[data-mdx]", getAttrs: (d: HTMLElement) => pastedAttrs(d.getAttribute("data-mdx"), true) }],
   toDOM: (n) => ["span", { "data-mdx": n.attrs.node, class: "mdx-inline" }, nodeSource(n.attrs.node)],
   parseMarkdown: { match: (n) => INLINE_TYPES.includes(n.type), runner: (state, n, type) => void state.addNode(type, { node: strip(n) }) },
   toMarkdown: { match: (n) => n.type.name === "mdxInline", runner: (state, n) => restore(state, n.attrs.node) },

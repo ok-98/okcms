@@ -85,7 +85,7 @@ export function createApp(opts: AppOptions) {
   api.put("/c/:collection/:entry", bodyLimit({ maxSize: 40 * 1024 * 1024 }), async (c) => {
     const body = SaveBody.parse(await c.req.json());
     const staged = body.media ? (await media(c.var.site)).staged(body.media) : [];
-    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author, staged));
+    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author, staged, !c.var.site.role || c.var.site.role === "admin"));
   });
 
   api.get("/media/:library", async (c) => c.json(await (await media(c.var.site)).list(c.req.param("library"), { prefix: c.req.query("prefix"), cursor: c.req.query("cursor") })));

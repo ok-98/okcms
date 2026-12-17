@@ -215,3 +215,36 @@ describe("save", () => {
     expect(res.status).toBe(413);
   });
 });
+
+describe("MDX code from editors", () => {
+  const as = (role: "editor" | "admin") => {
+    const backend = new LocalBackend(root);
+    const a = createApp({ site: () => ({ backend, content: new ContentService(backend), role }) });
+    return async (locale: string, body: string) => {
+      const view = await (await a.request("/api/sites/s/c/posts/hello")).json();
+      const res = await a.request("/api/sites/s/c/posts/hello", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ locales: { [locale]: { ...view.locales[locale], body } }, baseShas: view.shas }) });
+      return res.status;
+    };
+  };
+  const EN = "import Box from './Box.astro';\n\nFirst *paragraph*.\n";
+
+  test("editors cannot add imports, exports or expressions", async () => {
+    const save = as("editor");
+    expect(await save("en", EN + "\n{process.env.SECRET}\n")).toBe(422);
+    expect(await save("en", EN + "\nexport const x = 1;\n")).toBe(422);
+    expect(await save("en", EN + "\nText {1 + 1}.\n")).toBe(422);
+    expect(await save("en", EN + '\n<Box title={globalThis.x} />\n')).toBe(422);
+    expect(await save("en", EN + "\n<Box {...props} />\n")).toBe(422);
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN);
+  });
+
+  test("editors may keep existing code, add components and translate a page with code", async () => {
+    const save = as("editor");
+    expect(await save("en", EN + '\nMore text.\n\n<Box title="ok" />\n')).toBe(200);
+    expect(await save("de", "import Box from './Box.astro';\n\nErster Absatz.\n")).toBe(200);
+  });
+
+  test("admins may add code", async () => {
+    expect(await as("admin")("en", EN + "\n{1 + 1}\n")).toBe(200);
+  });
+});
