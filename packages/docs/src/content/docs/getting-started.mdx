@@ -5,7 +5,7 @@ description: Run okcms on your site, describe your content and edit it in the br
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-`okcms dev` opens an editor for a site folder on your machine. It writes files straight to disk, and you commit them with git as usual. The same editor runs online for people without GitHub accounts; see [Hosting](/guides/hosting/).
+`okcms dev` opens an editor for a site folder on your machine. It writes files straight to disk, and you commit them with git as usual. The same editor runs online for people without GitHub accounts; see [Hosting](../guides/hosting/).
 
 <Aside type="note">
 okcms isn't published to npm yet. Until it is, run it from a checkout of the repository. You need Node 24 or newer and pnpm.
@@ -53,7 +53,7 @@ okcms isn't published to npm yet. Until it is, run it from a checkout of the rep
    }
    ```
 
-   This says posts live in `src/content/posts/<locale>/<entry>.mdx`, with a title and body per language and one shared date. All options are listed in the [schema reference](/reference/schema/).
+   This says posts live in `src/content/posts/<locale>/<entry>.mdx`, with a title and body per language and one shared date. All options are listed in the [schema reference](../reference/schema/).
 
 4. Edit an entry and save. okcms changes only the lines you edited: frontmatter comments, quoting, key order and the untouched parts of the body stay exactly as they were.
 
@@ -63,6 +63,6 @@ okcms isn't published to npm yet. Until it is, run it from a checkout of the rep
 
 ## Next steps
 
-- [Translations](/guides/translations/): file layouts and outdated translations.
-- [Media](/guides/media/): where uploaded files go.
-- [Field types](/reference/fields/): everything a field can be.
+- [Translations](../guides/translations/): file layouts and outdated translations.
+- [Media](../guides/media/): where uploaded files go.
+- [Field types](../reference/fields/): everything a field can be.

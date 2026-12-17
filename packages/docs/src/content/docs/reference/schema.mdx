@@ -24,10 +24,10 @@ The schema is `.okcms/schema.json` in your repository. okcms checks it whenever 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `version` | (required) | Always `1`. |
-| `locales` | `{ "default": "en", "available": ["en"] }` | `default` must be one of `available`. See [Translations](/guides/translations/). |
-| `media` | `{}` | Media libraries by name. See [Media](/guides/media/). |
+| `locales` | `{ "default": "en", "available": ["en"] }` | `default` must be one of `available`. See [Translations](../../guides/translations/). |
+| `media` | `{}` | Media libraries by name. See [Media](../../guides/media/). |
 | `collections` | (required) | Collections by name. |
-| `components` | `{}` | MDX components by name. See [MDX components](/guides/mdx-components/). |
+| `components` | `{}` | MDX components by name. See [MDX components](../../guides/mdx-components/). |
 | `plugins` | `[]` | Reserved for code plugins (planned, not used yet). |
 | `$schema` | | Allowed, for editor tooling. |
 
@@ -52,8 +52,8 @@ Names of collections, libraries, components and fields use letters, digits, `_` 
 | `kind` | (required) | `folder`: one file per entry. `singleton`: one file, for example site settings. |
 | `path` | (required) | `folder`: the directory. `singleton`: the file path, without locale parts. Relative to the repository root, no `..`. |
 | `format` | (required) | `md`, `mdx` or `json`. |
-| `i18n` | `none` | `folder`, `suffix`, `inline` or `none`. See [Translations](/guides/translations/#file-layouts). |
-| `fields` | (required) | Fields by name. See [Field types](/reference/fields/). |
+| `i18n` | `none` | `folder`, `suffix`, `inline` or `none`. See [Translations](../../guides/translations/#file-layouts). |
+| `fields` | (required) | Fields by name. See [Field types](../fields/). |
 
 Rules that are checked:
 

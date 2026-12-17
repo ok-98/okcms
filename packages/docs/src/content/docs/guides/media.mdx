@@ -67,7 +67,7 @@ The access key ID isn't a secret: it is part of every upload URL. That's why okc
 | `endpoint` | Your endpoint's URL (`http` or `https`). |
 | `secret` | Must be `env:NAME`. Shared with your endpoint, which uses it to check okcms's tickets. |
 
-okcms gives the browser a ticket that is valid for 5 minutes, and the browser posts the file to your endpoint with it. Your endpoint decides where the file goes and answers with its public URL. Listing and deleting are optional. The full contract is in [Upload endpoint](/reference/upload-endpoint/), and `examples/upload-endpoint/server.ts` is a working example without dependencies.
+okcms gives the browser a ticket that is valid for 5 minutes, and the browser posts the file to your endpoint with it. Your endpoint decides where the file goes and answers with its public URL. Listing and deleting are optional. The full contract is in [Upload endpoint](../../reference/upload-endpoint/), and `examples/upload-endpoint/server.ts` is a working example without dependencies.
 
 ## Secrets
 

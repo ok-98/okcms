@@ -66,6 +66,7 @@ User docs live in `packages/docs/src/content/docs` (Starlight). They describe on
 
 - When a change alters user-facing behavior, update the matching docs page in the same commit. User-facing behavior means: schema keys, collection options or field types; `okcms dev` flags; roles; media adapters, their options or the upload-endpoint contract; hosting, deploy steps, env vars or secrets; editor features users need to know about.
 - `packages/docs/CLAUDE.md` maps each page to its source files. Use it to find the page, and when adding a page, add it to that table.
+- Pushing to `main` publishes the docs to GitHub Pages (`.github/workflows/docs.yml`).
 - After docs changes, run `pnpm docs:build` and `pnpm vitest run packages/core/test/docs.test.ts`. The test keeps the docs a valid okcms site.
 
 Each of `packages/core`, `packages/server`, `packages/admin` and `packages/docs` has its own CLAUDE.md with package-level details and test helpers.

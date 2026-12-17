@@ -27,6 +27,10 @@ Features that are accepted but not built yet (`plugins`, `custom` widgets, `defa
 - Use `.mdx` with frontmatter `title`, `description` and, in guides and reference, `sidebar.order`.
 - Use Starlight components (`Aside`, `Steps`, `Tabs`/`TabItem`, `Card`/`CardGrid`) through `import { … } from '@astrojs/starlight/components';`. Don't use `:::note` directives: okcms's editor doesn't understand them.
 - The docs are an okcms site (`.okcms/schema.json`, edited with `okcms dev --root packages/docs`). A new folder of pages needs a matching collection there, and a new component needs an entry in `components`. `packages/core/test/docs.test.ts` fails if a page doesn't belong to exactly one collection, doesn't save unchanged, or breaks the schema.
-- Link between pages with absolute paths and a trailing slash: `/guides/media/#secrets`.
+- Link between pages with relative paths and a trailing slash, for example `../media/#secrets` from a guide or `../../guides/media/` from a reference page. The site is served under `/okcms/` (the `base` in `astro.config.mjs`), and absolute links like `/guides/media/` would miss it. This includes hero `link`s in frontmatter.
 
 Check with `pnpm docs:build` from the repo root.
+
+## Deployment
+
+`.github/workflows/docs.yml` builds and publishes to GitHub Pages (https://ok-98.github.io/okcms/) on every push to `main` that touches `packages/docs`. There's nothing to deploy by hand.

@@ -33,7 +33,7 @@ The hosted server runs on Cloudflare Workers with D1. It commits through a GitHu
 
 ## Documentation
 
-The docs site is in `packages/docs` (Starlight). Run `pnpm docs:dev` to read it locally, or browse the pages in [packages/docs/src/content/docs](packages/docs/src/content/docs).
+Read the docs at **https://ok-98.github.io/okcms/**. The source is in `packages/docs` (Starlight); `pnpm docs:dev` runs it locally.
 
 ## Repository layout
 

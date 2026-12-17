@@ -2,6 +2,9 @@ import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
+  // GitHub Pages project site: https://ok-98.github.io/okcms/. Links between pages are relative, so they work under this base.
+  site: "https://ok-98.github.io",
+  base: "/okcms",
   integrations: [
     starlight({
       title: "okcms",
