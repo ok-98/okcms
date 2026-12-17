@@ -146,7 +146,15 @@ export class ContentService {
    * Saves the submitted locales of an entry (creating it if new). Shared fields of the default
    * locale are copied into every existing translation in the same commit.
    */
-  async save(collection: string, entry: string, input: Record<string, EntryData>, baseShas: Record<string, string | null> = {}, author?: { name: string; email: string }) {
+  /** `media`: uploaded files committed with the entry (git media libraries); they must not exist yet. */
+  async save(
+    collection: string,
+    entry: string,
+    input: Record<string, EntryData>,
+    baseShas: Record<string, string | null> = {},
+    author?: { name: string; email: string },
+    media: { path: string; content: Uint8Array }[] = [],
+  ) {
     const [schema, c] = await this.collection(collection);
     const { default: def, available } = schema.locales;
     for (const locale of Object.keys(input)) if (!available.includes(locale) || (c.i18n === "none" && locale !== def)) throw new ValidationError([{ path: "", locale, message: "locale not allowed here" }]);
@@ -216,14 +224,17 @@ export class ContentService {
       }
     }
 
-    if (!changes.length) return { changed: [] as string[] };
+    if (!changes.length && !media.length) return { changed: [] as string[] };
     await this.backend.commit({
-      changes,
+      changes: [...changes, ...media],
       message: `okcms: update ${collection}/${entry}`,
       author,
-      baseShas: Object.fromEntries(changes.map(({ path }) => [path, path in baseShas ? baseShas[path]! : (files.shas[path] ?? null)])),
+      baseShas: {
+        ...Object.fromEntries(changes.map(({ path }) => [path, path in baseShas ? baseShas[path]! : (files.shas[path] ?? null)])),
+        ...Object.fromEntries(media.map(({ path }) => [path, null])),
+      },
     });
-    return { changed: changes.map((ch) => ch.path) };
+    return { changed: [...changes, ...media].map((ch) => ch.path) };
   }
 
   /** Loads the files of an entry for all locales, as logical per-locale data. */

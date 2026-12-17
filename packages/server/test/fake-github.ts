@@ -4,7 +4,7 @@ import { Hono } from "hono";
 
 type Entry = { mode: string; sha: string };
 
-const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
+const sha1 = (s: string | Buffer) => createHash("sha1").update(s).digest("hex");
 const blobSha = (content: string) => sha1(`blob ${Buffer.byteLength(content)}\0${content}`);
 
 export interface FakeUser {
@@ -25,6 +25,7 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 
   const blobs = new Map<string, string>();
+  const binary = new Map<string, Buffer>(); // blobs created through POST git/blobs (media)
   const trees = new Map<string, Map<string, Entry>>();
   const commits = new Map<string, { tree: string; parents: string[]; message: string }>();
   const refs = new Map<string, string>();
@@ -85,7 +86,17 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
     const files = trees.get(c.req.param("sha"))!;
     return c.json({ truncated: false, tree: [...files].map(([path, e]) => ({ path, mode: e.mode, type: "blob", sha: e.sha })) });
   });
-  repoApi.get("/git/blobs/:sha", (c) => c.json({ content: Buffer.from(blobs.get(c.req.param("sha"))!).toString("base64"), encoding: "base64" }));
+  repoApi.get("/git/blobs/:sha", (c) => {
+    const sha = c.req.param("sha");
+    return c.json({ content: (binary.get(sha) ?? Buffer.from(blobs.get(sha)!)).toString("base64"), encoding: "base64" });
+  });
+  repoApi.post("/git/blobs", async (c) => {
+    const { content } = (await c.req.json()) as { content: string; encoding: "base64" };
+    const buf = Buffer.from(content, "base64");
+    const sha = sha1(Buffer.concat([Buffer.from(`blob ${buf.length}\0`), buf]));
+    binary.set(sha, buf);
+    return c.json({ sha }, 201);
+  });
   repoApi.post("/git/trees", async (c) => {
     const body = (await c.req.json()) as { base_tree: string; tree: { path: string; mode: string; sha?: string | null; content?: string }[] };
     const files = new Map(trees.get(body.base_tree)!);
@@ -95,6 +106,7 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
         blobs.set(sha, e.content);
         files.set(e.path, { mode: e.mode, sha });
       } else if (e.sha === null) files.delete(e.path);
+      else if (e.sha) files.set(e.path, { mode: e.mode, sha: e.sha });
     }
     return c.json({ sha: putTree(files) }, 201);
   });
@@ -143,7 +155,7 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
     const u = userOf(c.req.header("authorization"));
     if (!u) return c.json({ message: "Bad credentials" }, 401);
     if (Number(c.req.param("id")) !== installationId) return c.json({ message: "Not Found" }, 404);
-    return c.json({ total_count: 1, repositories: [{ name: repo, owner: { login: owner }, default_branch: branch, permissions: { admin: u.repoAdmin !== false, push: true, pull: true } }] });
+    return c.json({ total_count: 1, repositories: [{ id: fake.repoId, name: repo, owner: { login: owner }, default_branch: branch, permissions: { admin: u.repoAdmin !== false, push: true, pull: true } }] });
   });
   // Stand-in for github.com's install page: sends the browser straight back like GitHub does.
   app.get("/apps/:slug/installations/new", (c) => {
@@ -157,6 +169,8 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
     repo,
     branch,
     installationId,
+    /** GitHub's numeric repository id (a recreated repo with the same name gets a new one). */
+    repoId: 1001,
     privateKey,
     stats,
     /** Where /apps/…/installations/new redirects to (the okcms setup URL). */
@@ -165,6 +179,11 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
       const full = { ...u, token: `gho_${u.login}`, code: `code_${u.login}` };
       users.push(full);
       return full;
+    },
+    /** Bytes of a file on the branch head. */
+    bytes(path: string) {
+      const sha = trees.get(commits.get(refs.get(branch)!)!.tree)!.get(path)?.sha;
+      return sha ? (binary.get(sha) ?? Buffer.from(blobs.get(sha)!)) : undefined;
     },
     /** Files on the branch head. */
     files(): Record<string, string> {

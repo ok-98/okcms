@@ -2,6 +2,7 @@ import type { Collection, EntryData, Field, Schema, TranslationState } from "@ok
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FileChange } from "./App.tsx";
 import { ApiError, api, type EntryView, type Issue } from "./api.ts";
+import { clearStaged, stagedMedia } from "./Media.tsx";
 import { flushEditors, RichText } from "./editor/RichText.tsx";
 import { pendingTitles, titleKey } from "./EntryList.tsx";
 import { FieldInput } from "./FieldInput.tsx";
@@ -86,7 +87,9 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed }
     setSaving(true);
     setMessage(undefined);
     try {
-      const { changed } = await api.save(name, entry, drafts, view.shas);
+      const media = await stagedMedia(drafts);
+      const { changed } = await api.save(name, entry, drafts, view.shas, media);
+      clearStaged(media);
       pendingTitles.delete(`${name}/${entry}`);
       setDrafts({});
       setIssues([]);

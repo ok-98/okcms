@@ -40,7 +40,7 @@ export class LocalBackend implements Backend {
     }
   }
 
-  private static sha(content: string) {
+  private static sha(content: string | Uint8Array) {
     return createHash("sha1").update(content).digest("hex");
   }
 
@@ -48,6 +48,15 @@ export class LocalBackend implements Backend {
     try {
       const content = await readFile(await this.abs(path), "utf8");
       return { content, sha: LocalBackend.sha(content) };
+    } catch (e: any) {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    }
+  }
+
+  async readBytes(path: string) {
+    try {
+      return new Uint8Array(await readFile(await this.abs(path)));
     } catch (e: any) {
       if (e.code === "ENOENT") return null;
       throw e;

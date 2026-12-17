@@ -1,6 +1,6 @@
 // GitHubBackend: content in a GitHub repo, accessed as a GitHub App installation.
 // Runtime-agnostic (fetch + WebCrypto), runs on Workers and Node.
-import { type Backend, ConflictError } from "./backend.ts";
+import { type Backend, ConflictError, fromBase64, toBase64 } from "./backend.ts";
 
 export interface GitHubAppConfig {
   appId: string;
@@ -217,6 +217,13 @@ export class GitHubBackend implements Backend {
     return { content: await this.blob(entry.sha), sha: entry.sha };
   }
 
+  async readBytes(path: string) {
+    const entry = (await this.snapshot()).files.get(path);
+    if (!entry) return null;
+    const r = (await this.api(`${this.repoPath}/git/blobs/${entry.sha}`)) as { content: string };
+    return fromBase64(r.content.replace(/\s/g, ""));
+  }
+
   async listFiles(dir: string) {
     const prefix = dir.replace(/\/+$/, "") + "/";
     return [...(await this.snapshot()).files.keys()].filter((p) => p.startsWith(prefix));
@@ -232,15 +239,17 @@ export class GitHubBackend implements Backend {
         .map(([path]) => path);
       if (conflicts.length) throw new ConflictError(conflicts);
 
-      const tree = (await this.api(`${this.repoPath}/git/trees`, {
-        method: "POST",
-        body: {
-          base_tree: snap.tree,
-          tree: changes.map(({ path, content }) =>
-            content === null ? { path, mode: "100644", type: "blob", sha: null } : { path, mode: snap.files.get(path)?.mode ?? "100644", type: "blob", content },
-          ),
-        },
-      })) as { sha: string };
+      // Binary files (media) go up as base64 blobs first; text goes inline in the tree.
+      const entries = await Promise.all(
+        changes.map(async ({ path, content }) => {
+          const mode = snap.files.get(path)?.mode ?? "100644";
+          if (content === null) return { path, mode, type: "blob", sha: null };
+          if (typeof content === "string") return { path, mode, type: "blob", content };
+          const blob = (await this.api(`${this.repoPath}/git/blobs`, { method: "POST", body: { content: toBase64(content), encoding: "base64" } })) as { sha: string };
+          return { path, mode, type: "blob", sha: blob.sha };
+        }),
+      );
+      const tree = (await this.api(`${this.repoPath}/git/trees`, { method: "POST", body: { base_tree: snap.tree, tree: entries } })) as { sha: string };
       const commit = (await this.api(`${this.repoPath}/git/commits`, { method: "POST", body: { message: message + trailer, tree: tree.sha, parents: [snap.head] } })) as { sha: string };
       try {
         await this.api(`${this.repoPath}/git/refs/heads/${encodeURIComponent(this.ref.branch)}`, { method: "PATCH", body: { sha: commit.sha, force: false } });
@@ -256,7 +265,7 @@ export class GitHubBackend implements Backend {
         if (content === null) files.delete(path);
         else {
           const sha = await gitBlobSha(content);
-          remember(sha, content);
+          if (typeof content === "string") remember(sha, content);
           files.set(path, { path, mode: files.get(path)?.mode ?? "100644", type: "blob", sha });
         }
       }
@@ -267,8 +276,8 @@ export class GitHubBackend implements Backend {
 }
 
 /** Git's blob id: sha1("blob <size>\0<content>"). */
-export async function gitBlobSha(content: string) {
-  const body = new TextEncoder().encode(content);
+export async function gitBlobSha(content: string | Uint8Array) {
+  const body = typeof content === "string" ? new TextEncoder().encode(content) : content;
   const head = new TextEncoder().encode(`blob ${body.length}\0`);
   const all = new Uint8Array(head.length + body.length);
   all.set(head);

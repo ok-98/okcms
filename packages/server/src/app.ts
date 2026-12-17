@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { type Backend, ConflictError } from "./backend.ts";
 import { ContentService, NotFoundError, ValidationError } from "./content.ts";
+import { MediaError, MediaService } from "./media.ts";
 
 export type Role = "admin" | "editor" | "reviewer";
 export type Action = "read" | "write" | "schema" | "members";
@@ -24,6 +25,8 @@ export interface Site {
   role?: Role;
   /** Credited in commits (GitHub). */
   author?: { name: string; email: string };
+  /** Resolves "env:NAME" secrets of media libraries. */
+  secret?(name: string): string | undefined;
 }
 
 export interface AppOptions {
@@ -34,7 +37,11 @@ export interface AppOptions {
 const SaveBody = z.object({
   locales: z.record(z.string(), z.record(z.string(), z.unknown())),
   baseShas: z.record(z.string(), z.string().nullable()).default({}),
+  /** Uploads for git media libraries: path → base64. */
+  media: z.record(z.string(), z.string()).optional(),
 });
+
+const media = async (site: Site) => new MediaService(await site.content.schema(), site.backend, (n) => site.secret?.(n));
 
 /** The okcms HTTP API. Runtime-agnostic (Node for `okcms dev`, Workers online). */
 export function createApp(opts: AppOptions) {
@@ -45,7 +52,7 @@ export function createApp(opts: AppOptions) {
     if (err instanceof NotFoundError) return c.json({ error: err.message }, 404);
     if (err instanceof ValidationError) return c.json({ error: "validation", issues: err.issues }, 422);
     if (err instanceof ConflictError) return c.json({ error: "conflict", paths: err.paths }, 409);
-    if (err instanceof PathError) return c.json({ error: err.message }, 400);
+    if (err instanceof PathError || err instanceof MediaError) return c.json({ error: err.message }, 400);
     if (err instanceof z.ZodError) return c.json({ error: "invalid schema or request", issues: err.issues }, 422);
     console.error(err);
     return c.json({ error: "internal error" }, 500);
@@ -74,9 +81,37 @@ export function createApp(opts: AppOptions) {
 
   api.get("/c/:collection/:entry", async (c) => c.json(await c.var.site.content.get(c.req.param("collection"), c.req.param("entry"))));
 
-  api.put("/c/:collection/:entry", bodyLimit({ maxSize: 5 * 1024 * 1024 }), async (c) => {
+  // Large enough for git-library uploads sent with the save (base64).
+  api.put("/c/:collection/:entry", bodyLimit({ maxSize: 40 * 1024 * 1024 }), async (c) => {
     const body = SaveBody.parse(await c.req.json());
-    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author));
+    const staged = body.media ? (await media(c.var.site)).staged(body.media) : [];
+    return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author, staged));
+  });
+
+  api.get("/media/:library", async (c) => c.json(await (await media(c.var.site)).list(c.req.param("library"), { prefix: c.req.query("prefix"), cursor: c.req.query("cursor") })));
+
+  api.post("/media/:library/uploads", async (c) => {
+    const file = z.object({ name: z.string().min(1).max(200), size: z.number().int().positive() }).parse(await c.req.json());
+    return c.json(await (await media(c.var.site)).createUpload(c.req.param("library"), file, c.var.site.author?.email ?? "local"));
+  });
+
+  /** git libraries: upload from the media page, committed right away (path → base64, like a save). */
+  api.post("/media/:library/files", bodyLimit({ maxSize: 40 * 1024 * 1024 }), async (c) => {
+    const body = z.object({ media: z.record(z.string(), z.string()) }).parse(await c.req.json());
+    await (await media(c.var.site)).commit(body.media, c.var.site.author);
+    return c.body(null, 204);
+  });
+
+  api.delete("/media/:library/files", async (c) => {
+    await (await media(c.var.site)).delete(c.req.param("library"), c.req.query("key") ?? "", c.var.site.author);
+    return c.body(null, 204);
+  });
+
+  /** Git-library files for previews in the admin (the site itself is not running). */
+  api.get("/media/:library/file", async (c) => {
+    const { bytes, type } = await (await media(c.var.site)).read(c.req.param("library"), c.req.query("url") ?? "");
+    // Served as a download-safe resource: never run as a page on the okcms origin.
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, max-age=300" });
   });
 
   /** Server-sent events: files changed outside okcms (local dev only). */

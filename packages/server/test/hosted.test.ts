@@ -9,6 +9,13 @@ const GH = "https://gh.test";
 const schema = {
   version: 1,
   locales: { default: "en", available: ["en", "de"] },
+  media: {
+    own: { adapter: "http", endpoint: "https://up.example.com", secret: "env:UPLOAD_SECRET" },
+    steal: { adapter: "http", endpoint: "https://evil.example.com", secret: "env:GITHUB_PRIVATE_KEY" },
+    // Would be MEDIA_SITE_OTHER_UPLOAD_SECRET with a single "_": site "site-other"'s secret.
+    neighbour: { adapter: "http", endpoint: "https://evil.example.com", secret: "env:OTHER_UPLOAD_SECRET" },
+    neighbour2: { adapter: "http", endpoint: "https://evil.example.com", secret: "env:_OTHER__UPLOAD_SECRET" },
+  },
   collections: { posts: { kind: "folder", path: "posts", format: "md", i18n: "folder", fields: { title: { type: "string", localized: true }, body: { type: "richtext", localized: true } } } },
 };
 
@@ -40,6 +47,7 @@ beforeEach(() => {
     GITHUB_APP_SLUG: "okcms-test",
     GITHUB_API_URL: GH,
     GITHUB_WEB_URL: GH,
+    ...({ MEDIA_SITE__UPLOAD_SECRET: "site-secret", MEDIA_SITE_OTHER__UPLOAD_SECRET: "other-site", MEDIA_SITE_OTHER_UPLOAD_SECRET: "x", MEDIA_SITE___OTHER__UPLOAD_SECRET: "x" } as object),
   };
   app = createHostedApp(env, { sendMail: async (m) => void mails.push(m), now: () => clock });
 });
@@ -159,6 +167,34 @@ describe("setup and roles", () => {
     expect(setup.status).toBe(400);
     expect(await setup.text()).not.toContain("action=\"/github/setup\"");
     expect((await (await b.send("GET", "/api/me")).json()).sites).toEqual([]);
+  });
+
+  test("a new repository reusing an old name does not take over the old site", async () => {
+    await setupSite();
+    gh.repoId = 2002; // the old repo was deleted; someone created a new one with the same owner/name
+    gh.addUser({ login: "squatter", name: null, email: "squatter@x.test" });
+    const b = browser();
+    const state = new URL((await b.send("GET", "/github/install")).headers.get("location")!).searchParams.get("state")!;
+    const token = /name="token" value="([0-9a-f]+)"/.exec(await (await b.send("GET", `/github/setup?installation_id=${gh.installationId}&code=code_squatter&state=${state}`)).text())![1]!;
+    const done = await b.send("POST", "/github/setup", { token, repo: "0" }, { form: true });
+    expect(done.headers.get("location")).not.toBe("/#/site/site");
+    const me = await (await b.send("GET", "/api/me")).json();
+    expect(me.sites.map((s: { id: string }) => s.id)).not.toContain("site");
+  });
+
+  test("invitations are rate-limited per inviter and name the inviter by email", async () => {
+    const dev = await setupSite();
+    const statuses = [];
+    for (let i = 0; i < 22; i++) statuses.push((await dev.send("POST", "/api/sites/site/members", { email: `p${i}@x.test`, role: "editor" })).status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(20);
+    expect(statuses.at(-1)).toBe(429);
+    expect(mails.at(-1)!.text).toContain("dana@agency.test invited you to edit the site site");
+  });
+
+  test("media secrets resolve only from the site's own MEDIA_<SITE>_ secrets", async () => {
+    const dev = await setupSite();
+    expect((await dev.send("POST", "/api/sites/site/media/own/uploads", { name: "a.pdf", size: 10 })).status).toBe(200);
+    for (const lib of ["steal", "neighbour", "neighbour2"]) expect((await dev.send("POST", `/api/sites/site/media/${lib}/uploads`, { name: "a.pdf", size: 10 })).status).toBe(400);
   });
 
   test("the last admin cannot remove themselves", async () => {

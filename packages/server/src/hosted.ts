@@ -140,9 +140,9 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     return user;
   };
 
-  const sendLoginLink = async (email: string, ip: string | null, subject: string, intro: string) => {
+  const sendLoginLink = async (email: string, ip: string | null, subject: string, intro: string, sentBy: string | null = null) => {
     const token = randomToken();
-    await db.prepare("INSERT INTO login_tokens (token_hash, email, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?)").bind(await hash(token), email, ip, now(), now() + LOGIN_TTL).run();
+    await db.prepare("INSERT INTO login_tokens (token_hash, email, ip, sent_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await hash(token), email, ip, sentBy, now(), now() + LOGIN_TTL).run();
     await mail({ to: email, subject, text: `${intro}\n\n${origin}/auth/callback?token=${token}\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.` });
   };
 
@@ -231,11 +231,21 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     const user = await upsertUser(email);
     const existed = await roleOf(site, user.id);
     await db.prepare("INSERT INTO memberships (site_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (site_id, user_id) DO UPDATE SET role = excluded.role").bind(site, user.id, role).run();
+    // Anyone can be admin of their own repo, so invites are rate-limited like sign-ins (per address)
+    // and per inviter. The email names the inviter by verified email, never by a free-text name.
+    let invited = false;
     if (!existed) {
-      const name = (await db.prepare("SELECT name FROM sites WHERE id = ?").bind(site).first<{ name: string }>())?.name ?? site;
-      await sendLoginLink(email, null, `You were invited to edit ${name}`, `${c.var.user.name ?? c.var.user.email} invited you to edit ${name} with okcms. Open this link to sign in:`);
+      const since = now() - LOGIN_TTL;
+      const perEmail = await db.prepare("SELECT COUNT(*) AS n FROM login_tokens WHERE email = ? AND created_at > ?").bind(email, since).first<{ n: number }>();
+      const perInviter = await db.prepare("SELECT COUNT(*) AS n FROM login_tokens WHERE sent_by = ? AND created_at > ?").bind(c.var.user.id, since).first<{ n: number }>();
+      if ((perInviter?.n ?? 0) >= 20) return c.json({ error: "Too many invitations. Try again in 15 minutes." }, 429);
+      if ((perEmail?.n ?? 0) < 5) {
+        const name = (await db.prepare("SELECT repo FROM sites WHERE id = ?").bind(site).first<{ repo: string }>())?.repo ?? site;
+        await sendLoginLink(email, null, `You were invited to edit ${name}`, `${c.var.user.email} invited you to edit the site ${name} with okcms. Open this link to sign in:`, c.var.user.id);
+        invited = true;
+      }
     }
-    return c.json({ id: user.id, email, role, invited: !existed });
+    return c.json({ id: user.id, email, role, invited });
   });
   members.delete("/:user", async (c) => {
     const site = c.req.param("site")!;
@@ -262,7 +272,16 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
           .first<{ owner: string; repo: string; branch: string; installation_id: number; role: Role }>();
         if (!row) return undefined; // not a member: same answer as a missing site
         const backend = new GitHubBackend(github, { owner: row.owner, repo: row.repo, branch: row.branch, installationId: row.installation_id });
-        return { backend, content: new ContentService(backend), role: row.role, author: { name: user.name ?? user.email, email: user.email } };
+        // Media secrets are scoped to the site: "env:CDN_KEY" in site "my-blog" reads Worker secret
+        // MEDIA_MY_BLOG__CDN_KEY. A site admin edits the schema, so they must not reach other secrets.
+        // Names have no "__" and no leading/trailing "_", so the last "__" always ends the site part:
+        // site "my" cannot name its way into "my-blog"'s secrets.
+        const prefix = `MEDIA_${id.toUpperCase().replace(/-/g, "_")}__`;
+        const secret = (name: string) => {
+          const value = /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(name) ? (env as unknown as Record<string, unknown>)[prefix + name] : undefined;
+          return typeof value === "string" ? value : undefined;
+        };
+        return { backend, content: new ContentService(backend), role: row.role, author: { name: user.name ?? user.email, email: user.email }, secret };
       },
     }),
   );
@@ -304,9 +323,9 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     // become okcms admin of it (also of an existing site), so read or push access is not enough.
     const repos = (
       (await request(gh, `/user/installations/${Number(installation_id)}/repositories?per_page=100`, { token: access_token })) as {
-        repositories: { name: string; owner: { login: string }; default_branch: string; permissions?: { admin?: boolean } }[];
+        repositories: { id: number; name: string; owner: { login: string }; default_branch: string; permissions?: { admin?: boolean } }[];
       }
-    ).repositories.filter((r) => r.permissions?.admin === true).map((r) => ({ owner: r.owner.login, repo: r.name, branch: r.default_branch }));
+    ).repositories.filter((r) => r.permissions?.admin === true).map((r) => ({ id: r.id, owner: r.owner.login, repo: r.name, branch: r.default_branch }));
 
     const user = await upsertUser(normEmail(email), ghUser.name ?? ghUser.login);
     await startSession(c, user.id);
@@ -325,10 +344,11 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     const tokenHash = await hash(String(form.token ?? ""));
     const pending = await db.prepare("SELECT user_id, installation_id, repos FROM pending_setups WHERE token_hash = ? AND expires_at > ?").bind(tokenHash, now()).first<{ user_id: string; installation_id: number; repos: string }>();
     const user = await currentUser(c);
-    const repo = pending && (JSON.parse(pending.repos) as { owner: string; repo: string; branch: string }[])[Number(form.repo)];
+    const repo = pending && (JSON.parse(pending.repos) as { id: number; owner: string; repo: string; branch: string }[])[Number(form.repo)];
     if (!pending || !repo || user?.id !== pending.user_id) return c.html(page("Setup expired", `<p><a href="/github/install">Start again</a></p>`), 400);
 
-    const existing = await db.prepare("SELECT id FROM sites WHERE owner = ? AND repo = ?").bind(repo.owner, repo.repo).first<{ id: string }>();
+    // Matched by GitHub's repository id: names can be renamed or reused by a different repository.
+    const existing = await db.prepare("SELECT id FROM sites WHERE repo_id = ?").bind(repo.id).first<{ id: string }>();
     let siteId = existing?.id;
     if (!siteId) {
       // Site ids are URL slugs: repo name, then repo-owner, then a numbered suffix.
@@ -339,9 +359,10 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
           break;
         }
       }
-      await db.prepare("INSERT INTO sites (id, name, owner, repo, branch, installation_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(siteId, repo.repo, repo.owner, repo.repo, repo.branch, pending.installation_id, now()).run();
+      await db.prepare("INSERT INTO sites (id, name, repo_id, owner, repo, branch, installation_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(siteId, repo.repo, repo.id, repo.owner, repo.repo, repo.branch, pending.installation_id, now()).run();
     } else {
-      await db.prepare("UPDATE sites SET installation_id = ? WHERE id = ?").bind(pending.installation_id, siteId).run();
+      // Same repository: pick up a rename or transfer and the new installation.
+      await db.prepare("UPDATE sites SET owner = ?, repo = ?, installation_id = ? WHERE id = ?").bind(repo.owner, repo.repo, pending.installation_id, siteId).run();
     }
     // Repo admins on GitHub (checked above) become admin of the site, also when it already exists.
     await db.batch([

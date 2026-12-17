@@ -29,7 +29,8 @@ const port = Number(values.port);
 const adminDir = resolve(import.meta.dirname, "../../admin/dist");
 
 const backend = new LocalBackend(root);
-const api = createApp({ site: (id) => (id === "local" ? { backend, content: new ContentService(backend) } : undefined) });
+// Media secrets ("env:NAME" in the schema) come from this process's environment.
+const api = createApp({ site: (id) => (id === "local" ? { backend, content: new ContentService(backend), secret: (name) => process.env[name] } : undefined) });
 
 const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]);
 const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".woff2": "font/woff2", ".png": "image/png" };

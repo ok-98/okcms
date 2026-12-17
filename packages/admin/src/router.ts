@@ -5,12 +5,14 @@ export type Route =
   | { view: "collection"; collection: string }
   | { view: "entry"; collection: string; entry: string; locale?: string }
   | { view: "schema"; collection?: string }
-  | { view: "members" };
+  | { view: "members" }
+  | { view: "media"; library: string };
 
-/** Hash routes: #/c/<collection>[/<entry>[/<locale>]] and #/schema[/<collection>] */
+/** Hash routes: #/c/<collection>[/<entry>[/<locale>]], #/schema[/<collection>], #/media/<library> */
 function parse(): Route {
   const [kind, a, b, c] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (kind === "members") return { view: "members" };
+  if (kind === "media" && a) return { view: "media", library: a };
   if (kind === "schema") return { view: "schema", collection: a };
   if (kind === "c" && a && b) return { view: "entry", collection: a, entry: b, locale: c };
   if (kind === "c" && a) return { view: "collection", collection: a };

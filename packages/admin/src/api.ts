@@ -37,6 +37,17 @@ export interface EntryView {
   status: Record<string, Record<string, TranslationState>>;
 }
 
+export interface MediaItem {
+  key: string;
+  url: string;
+  size?: number;
+}
+
+export type UploadTicket =
+  | { kind: "staged"; path: string; url: string }
+  | { kind: "put"; url: string; headers: Record<string, string>; publicUrl: string }
+  | { kind: "post"; url: string; token: string };
+
 export interface Issue {
   locale?: string;
   /** Entry issues use "a.b", schema issues (zod) use ["a", "b"]. */
@@ -67,8 +78,13 @@ export const api = {
   saveSchema: (schema: unknown, baseSha: string | null) => call<{ changed: string[] }>("/schema", { method: "PUT", body: JSON.stringify({ schema, baseSha }) }),
   list: (collection: string) => call<EntrySummary[]>(`/c/${collection}`),
   get: (collection: string, entry: string) => call<EntryView>(`/c/${collection}/${encodeURIComponent(entry)}`),
-  save: (collection: string, entry: string, locales: Record<string, EntryData>, baseShas: EntryView["shas"]) =>
-    call<{ changed: string[] }>(`/c/${collection}/${encodeURIComponent(entry)}`, { method: "PUT", body: JSON.stringify({ locales, baseShas }) }),
+  save: (collection: string, entry: string, locales: Record<string, EntryData>, baseShas: EntryView["shas"], media?: Record<string, string>) =>
+    call<{ changed: string[] }>(`/c/${collection}/${encodeURIComponent(entry)}`, { method: "PUT", body: JSON.stringify({ locales, baseShas, media }) }),
+  media: (library: string, cursor?: string) => call<{ items: MediaItem[]; cursor?: string }>(`/media/${encodeURIComponent(library)}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  createUpload: (library: string, file: File) =>
+    call<UploadTicket>(`/media/${encodeURIComponent(library)}/uploads`, { method: "POST", body: JSON.stringify({ name: file.name, size: file.size }) }),
+  commitMedia: (library: string, media: Record<string, string>) => call<void>(`/media/${encodeURIComponent(library)}/files`, { method: "POST", body: JSON.stringify({ media }) }),
+  deleteMedia: (library: string, key: string) => call<void>(`/media/${encodeURIComponent(library)}/files?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
 };
 
 export const account = {

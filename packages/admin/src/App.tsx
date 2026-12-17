@@ -4,6 +4,7 @@ import { Members } from "./Account.tsx";
 import { ApiError, account, api, BASE, type Me, type SiteInfo } from "./api.ts";
 import { EntryEditor } from "./EntryEditor.tsx";
 import { EntryList } from "./EntryList.tsx";
+import { MediaPage } from "./Media.tsx";
 import { href, useRoute } from "./router.ts";
 import { SchemaBuilder } from "./SchemaBuilder.tsx";
 
@@ -60,7 +61,7 @@ export function App({ hosted }: { hosted?: Hosted }) {
 
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label="Collections">
+      <nav className="sidebar" aria-label="Site">
         <a className="wordmark" href="#/">
           okcms
         </a>
@@ -70,6 +71,16 @@ export function App({ hosted }: { hosted?: Hosted }) {
               {c.label ?? name}
             </a>
           ))}
+        {schema && Object.keys(schema.media).length > 0 && (
+          <>
+            <span className="sidebar-label">Media</span>
+            {Object.keys(schema.media).map((name) => (
+              <a key={name} href={href("media", name)} aria-current={route.view === "media" && route.library === name ? "page" : undefined}>
+                {name}
+              </a>
+            ))}
+          </>
+        )}
         <div className="sidebar-foot">
           {isAdmin && (
             <a href="#/schema" aria-current={route.view === "schema" ? "page" : undefined}>
@@ -100,6 +111,12 @@ export function App({ hosted }: { hosted?: Hosted }) {
           <Empty title="The content model has errors" action={isAdmin && <a className="button primary" href="#/schema">Fix in content model</a>}>
             {state.message}
           </Empty>
+        ) : route.view === "media" ? (
+          state.schema.media[route.library] ? (
+            <MediaPage key={route.library} name={route.library} readOnly={hosted?.site.role === "reviewer"} />
+          ) : (
+            <Empty title={`There is no media library called “${route.library}”`} action={<a href="#/">Back to overview</a>} />
+          )
         ) : route.view !== "collection" && route.view !== "entry" ? (
           <Home schema={state.schema} isAdmin={isAdmin} />
         ) : (

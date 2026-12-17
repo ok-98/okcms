@@ -211,7 +211,7 @@ describe("save", () => {
   });
 
   test("request body size is limited", async () => {
-    const res = await req("PUT", "/c/posts/hello", { locales: { en: { title: "x".repeat(6 * 1024 * 1024), date: "2024-01-01" } } });
+    const res = await req("PUT", "/c/posts/hello", { locales: { en: { title: "x".repeat(41 * 1024 * 1024), date: "2024-01-01" } } });
     expect(res.status).toBe(413);
   });
 });

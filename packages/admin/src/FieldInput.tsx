@@ -1,6 +1,7 @@
 import type { Field } from "@okcms/core";
 import { useState } from "react";
 import { humanize } from "./i18n.ts";
+import { MediaInput } from "./Media.tsx";
 
 interface Props {
   name: string;
@@ -71,8 +72,7 @@ export function FieldInput({ name, field, value, disabled, onChange }: Props) {
       return <ListInput {...common} name={name} field={field} value={value} onChange={onChange} />;
     case "image":
     case "file":
-      // ponytail: path input until the media adapters land (M5).
-      return <input {...common} value={str} placeholder="/uploads/picture.jpg" onChange={(e) => onChange(e.target.value || undefined)} />;
+      return <MediaInput {...common} library={field.library} image={field.type === "image"} value={value} onChange={onChange} />;
     case "custom":
       return <JsonInput {...common} value={value} onChange={onChange} />;
     default:
