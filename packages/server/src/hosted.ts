@@ -5,7 +5,7 @@ import { z } from "zod";
 import { can, createApp, type Role } from "./app.ts";
 import { ContentService } from "./content.ts";
 import type { DB } from "./db.ts";
-import { type GitHubAppConfig, GitHubBackend, request } from "./github.ts";
+import { type GitHubAppConfig, GitHubBackend, GitHubError, request } from "./github.ts";
 
 export interface HostedEnv {
   DB: DB;
@@ -311,11 +311,30 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
       headers: { accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code }),
     });
-    const { access_token } = (await tokenRes.json()) as { access_token?: string };
+    const { access_token, error } = (await tokenRes.json()) as { access_token?: string; error?: string };
+    if (error === "incorrect_client_credentials") {
+      console.error("GitHub rejected GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET");
+      return c.html(page("GitHub rejected okcms's credentials", `<p class="quiet">Whoever runs this okcms has to set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to the GitHub App's current values and deploy again.</p>`), 500);
+    }
     if (!access_token) return c.html(page("GitHub did not confirm the sign-in", `<p><a href="/github/install">Try again</a></p>`), 400);
 
     const gh = { apiUrl: env.GITHUB_API_URL };
-    const emails = (await request(gh, "/user/emails", { token: access_token })) as { email: string; primary: boolean; verified: boolean }[];
+    const emails = (await request(gh, "/user/emails", { token: access_token }).catch((err) => {
+      if (err instanceof GitHubError && err.status === 403) return null;
+      throw err;
+    })) as { email: string; primary: boolean; verified: boolean }[] | null;
+    // The app lacks the permission, or this user approved the app before it was added.
+    if (!emails) {
+      const approval = `${webUrl}/settings/connections/applications/${encodeURIComponent(env.GITHUB_CLIENT_ID)}`;
+      return c.html(
+        page(
+          "okcms cannot read your GitHub email address",
+          `<p class="quiet">The GitHub App needs the account permission "Email addresses: Read-only". If it was added after you approved the app, approve it again:</p>
+<ol><li><a href="${esc(approval)}">Revoke the app's access</a> on GitHub.</li><li>Uninstall the app on GitHub.</li><li><a href="/github/install">Connect the repository again</a>.</li></ol>`,
+        ),
+        400,
+      );
+    }
     const email = emails.find((e) => e.primary && e.verified)?.email;
     if (!email) return c.html(page("No verified email on GitHub", `<p class="quiet">Verify your primary email address on GitHub, then try again.</p>`), 400);
     const ghUser = (await request(gh, "/user", { token: access_token })) as { name: string | null; login: string };

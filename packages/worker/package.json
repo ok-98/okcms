@@ -16,7 +16,7 @@
     "build": "pnpm --filter @okcms/admin build && node -e \"require('fs').cpSync('../admin/dist','public',{recursive:true})\"",
     "dev": "cf dev",
     "deploy": "pnpm build && cf deploy",
-    "db:migrate": "cf d1 migrations apply okcms",
+    "db:migrate": "cf d1 migrations apply",
     "dev:fake": "cf dev --mode fake"
   }
 }

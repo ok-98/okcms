@@ -24,6 +24,7 @@ let db: ReturnType<typeof createTestDB>;
 let mails: Mail[];
 let clock: number;
 let app: ReturnType<typeof createHostedApp>;
+let env: HostedEnv;
 
 beforeEach(() => {
   gh = createFakeGitHub({ files: { ".okcms/schema.json": JSON.stringify(schema), "posts/en/hello.md": "---\ntitle: Hello\n---\nHi.\n" } });
@@ -37,7 +38,7 @@ beforeEach(() => {
   db = createTestDB();
   mails = [];
   clock = Date.parse("2026-12-16T10:00:00Z");
-  const env: HostedEnv = {
+  env = {
     DB: db,
     PUBLIC_URL: ORIGIN,
     GITHUB_APP_ID: "123",
@@ -51,7 +52,10 @@ beforeEach(() => {
   };
   app = createHostedApp(env, { sendMail: async (m) => void mails.push(m), now: () => clock });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 /** A browser: keeps cookies, sends our Origin on writes. */
 function browser() {
@@ -112,6 +116,28 @@ describe("setup and roles", () => {
   test("setup without our state cookie is refused (no installation pushed onto a browser)", async () => {
     const res = await browser().send("GET", `/github/setup?installation_id=${gh.installationId}&code=code_dev&state=forged`);
     expect(res.status).toBe(400);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM users").first()).toEqual({ n: 0 });
+  });
+
+  test("setup names a client secret that GitHub rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    app = createHostedApp({ ...env, GITHUB_CLIENT_SECRET: "wrong" });
+    const b = browser();
+    const state = new URL((await b.send("GET", "/github/install")).headers.get("location")!).searchParams.get("state")!;
+    const res = await b.send("GET", `/github/setup?installation_id=${gh.installationId}&code=code_dev&state=${state}`);
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain("GITHUB_CLIENT_SECRET");
+  });
+
+  test("setup without access to the GitHub email explains how to approve it", async () => {
+    gh.addUser({ login: "early", name: null, email: "early@agency.test", emailAccess: false });
+    const b = browser();
+    const state = new URL((await b.send("GET", "/github/install")).headers.get("location")!).searchParams.get("state")!;
+    const res = await b.send("GET", `/github/setup?installation_id=${gh.installationId}&code=code_early&state=${state}`);
+    expect(res.status).toBe(400);
+    const text = await res.text();
+    expect(text).toContain("Email addresses");
+    expect(text).toContain(`${GH}/settings/connections/applications/client`);
     expect(await db.prepare("SELECT COUNT(*) AS n FROM users").first()).toEqual({ n: 0 });
   });
 

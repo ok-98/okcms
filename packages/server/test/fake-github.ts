@@ -15,6 +15,8 @@ export interface FakeUser {
   code: string;
   /** Admin of the repo on GitHub (default true). */
   repoAdmin?: boolean;
+  /** Approved the app's "Email addresses" permission (default true). */
+  emailAccess?: boolean;
 }
 
 export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?: string; installationId?: number; files?: Record<string, string> } = {}) {
@@ -139,7 +141,8 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
   app.post("/login/oauth/access_token", async (c) => {
     const { code, client_id, client_secret } = (await c.req.json()) as Record<string, string>;
     const u = users.find((x) => x.code === code);
-    if (!u || client_id !== "client" || client_secret !== "secret") return c.json({ error: "bad_verification_code" });
+    if (client_id !== "client" || client_secret !== "secret") return c.json({ error: "incorrect_client_credentials" });
+    if (!u) return c.json({ error: "bad_verification_code" });
     return c.json({ access_token: u.token, token_type: "bearer" });
   });
   const userOf = (auth: string | undefined) => users.find((u) => `Bearer ${u.token}` === auth);
@@ -149,6 +152,7 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
   });
   app.get("/user/emails", (c) => {
     const u = userOf(c.req.header("authorization"));
+    if (u?.emailAccess === false) return c.json({ message: "Resource not accessible by integration" }, 403);
     return u ? c.json([{ email: u.email, primary: true, verified: true }]) : c.json({ message: "Bad credentials" }, 401);
   });
   app.get("/user/installations/:id/repositories", (c) => {
