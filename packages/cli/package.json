@@ -1,6 +1,6 @@
 {
   "name": "okcms",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "A Git-based CMS: Markdown, MDX and JSON in your own repository, with a schema you can edit in the UI.",
   "license": "MIT",
