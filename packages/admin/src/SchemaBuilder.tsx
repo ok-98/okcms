@@ -454,11 +454,11 @@ function FieldRow({ fieldKey, f, raw, translatable, issues, onChange, onRename, 
             </option>
           ))}
         </select>
-        <label className="toggle">
+        <label className="checkline">
           <input type="checkbox" checked={!!f.required} onChange={(e) => set("required", e.target.checked)} /> Required
         </label>
         {translatable && (
-          <label className="toggle" title="Off: one value shared by all languages">
+          <label className="checkline" title="Off: one value shared by all languages">
             <input type="checkbox" checked={!!f.localized} onChange={(e) => set("localized", e.target.checked)} /> Translated
           </label>
         )}
@@ -488,7 +488,7 @@ function FieldRow({ fieldKey, f, raw, translatable, issues, onChange, onRename, 
             Help text
             <input value={f.help ?? ""} onChange={(e) => set("help", e.target.value)} placeholder="Shown under the field" />
           </label>
-          <label className="toggle">
+          <label className="checkline">
             <input type="checkbox" checked={!!f.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from editors
           </label>
           <button type="button" className="link danger" onClick={onDelete}>
@@ -548,7 +548,7 @@ function TypeOptions({ f, raw, set }: { f: Raw; raw: Raw; set(k: string, v: unkn
         <fieldset className="type-options">
           <legend>Components editors can insert</legend>
           {comps.map((c) => (
-            <label key={c} className="toggle">
+            <label key={c} className="checkline">
               <input
                 type="checkbox"
                 checked={!allowed || allowed.includes(c)}

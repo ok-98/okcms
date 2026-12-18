@@ -31,6 +31,12 @@ Features that are accepted but not built yet (`plugins`, `custom` widgets, `defa
 
 Check with `pnpm docs:build` from the repo root.
 
+## Styling
+
+The site uses [null-kit](https://ok-98.github.io/null-kit/)'s `mono` theme in light mode and `mono-dark` in dark mode: ink is the highlight, acid the only accent. `src/styles/null-kit.css` (Starlight `customCss`) maps null-kit's tokens (accents, concrete ramp, fonts) onto Starlight's `--sl-*` variables and adds square corners and heavy rules. Only the tokens are loaded, not null-kit's full stylesheet, whose reset would fight Starlight's layout. Style with Starlight variables and null-kit tokens (`--acid`, `--concrete-*`, the `--nk-hl`/`--nk-accent` set there); don't hardcode colors. Check both light and dark themes.
+
+The repo's `.mcp.json` adds the `null-kit` MCP server (`null-kit-mcp`), which lists null-kit's components, utilities and tokens. Use it to look up token names and values.
+
 ## Deployment
 
 `.github/workflows/docs.yml` builds and publishes to GitHub Pages (https://ok-98.github.io/okcms/) on every push to `main` that touches `packages/docs`. There's nothing to deploy by hand.

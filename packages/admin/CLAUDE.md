@@ -33,6 +33,11 @@ Unedited content must come back byte-identical once it goes through the server's
 
 ## Design
 
-The look is calm and editorial: Newsreader (serif) and Instrument Sans, defined with plain CSS in `style.css`. Keep new UI consistent with it rather than adding a component library.
+The admin uses [null-kit](https://ok-98.github.io/null-kit/), the same as the docs: its `mono` theme, or `mono-dark` when the OS is in dark mode (`main.tsx` sets `data-theme` and follows changes). Ink is the highlight, acid (`--accent`) the only accent, and status colors only mean translation or save state. Fonts are Space Grotesk and JetBrains Mono, self-hosted through fontsource.
+
+- `style.css` imports `null-kit/css` and the two theme files at its top. `data-null-kit-square` on `<html>` keeps every corner square.
+- `style.css` styles the app's own classes and plain elements (`button`, `input`, …) in null-kit's look. It uses only the variables at its top, which come from null-kit's semantic tokens (`--color-base-*`, `--color-primary`, …), so one set of rules serves both themes. Don't hardcode colors, and check new UI in light and dark.
+- null-kit's component classes (`.btn`, `.badge`, `.alert`, …) are loaded too and can be used for new UI. Don't name your own classes after them: the admin's checkbox label class is `.checkline`, because null-kit's `.toggle` is a switch.
+- The repo's `.mcp.json` adds the `null-kit` MCP server, which lists null-kit's components and tokens.
 
 Tests (`test/`) run in Node without a DOM, so keep testable logic in modules that import cleanly there.

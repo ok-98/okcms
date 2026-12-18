@@ -1,0 +1,126 @@
+/* null-kit look for Starlight, using null-kit's mono (light) and mono-dark
+   (dark) themes: ink is the highlight, acid the only accent. Tokens only
+   (accents + concrete ramp) mapped onto Starlight's theme variables. Like
+   null-kit's own docs, the full stylesheet isn't loaded: its reset would
+   restyle Starlight's layout. The tokens file isn't in null-kit's package
+   exports, hence the path. */
+@import "null-kit/fonts";
+@import "../../node_modules/null-kit/lib/base/properties.css";
+
+/* Dark (Starlight's default) = mono-dark. */
+:root {
+  --sl-font: "Space Grotesk";
+  --sl-font-mono: "JetBrains Mono";
+  /* Highlight (ink) and the color drawn on it; rules follow the ink. */
+  --nk-hl: var(--concrete-0);
+  --nk-hl-ink: var(--concrete-900);
+  --nk-accent: var(--acid);
+
+  --sl-color-white: var(--concrete-0);
+  --sl-color-gray-1: var(--concrete-50);
+  --sl-color-gray-2: var(--concrete-100);
+  --sl-color-gray-3: var(--concrete-200);
+  --sl-color-gray-4: var(--concrete-300);
+  --sl-color-gray-5: var(--concrete-500);
+  --sl-color-gray-6: var(--concrete-600);
+  --sl-color-black: var(--concrete-800);
+  --sl-color-accent-low: var(--concrete-900);
+  --sl-color-accent: var(--concrete-0);
+  --sl-color-accent-high: var(--concrete-0);
+}
+
+/* Light = mono. */
+:root[data-theme="light"] {
+  --nk-hl: var(--concrete-900);
+  --nk-hl-ink: var(--concrete-0);
+
+  --sl-color-white: var(--concrete-900);
+  --sl-color-gray-1: var(--concrete-700);
+  --sl-color-gray-2: var(--concrete-500);
+  --sl-color-gray-3: var(--concrete-400);
+  --sl-color-gray-4: var(--concrete-300);
+  --sl-color-gray-5: var(--concrete-100);
+  --sl-color-gray-6: var(--concrete-50);
+  --sl-color-gray-7: var(--concrete-0);
+  --sl-color-black: var(--concrete-0);
+  --sl-color-accent-low: var(--concrete-50);
+  --sl-color-accent: var(--concrete-900);
+  --sl-color-accent-high: var(--concrete-900);
+}
+
+/* Aside, badge and card colors: Starlight's palette -> null-kit status colors. */
+:root, :root[data-theme="light"] {
+  --sl-color-blue-low: color-mix(in srgb, var(--cyan) 15%, var(--sl-color-black));
+  --sl-color-blue: var(--cyan);
+  --sl-color-blue-high: var(--sl-color-white);
+  --sl-color-green-low: color-mix(in srgb, var(--green) 15%, var(--sl-color-black));
+  --sl-color-green: var(--green);
+  --sl-color-green-high: var(--sl-color-white);
+  --sl-color-orange-low: color-mix(in srgb, var(--amber) 15%, var(--sl-color-black));
+  --sl-color-orange: var(--amber);
+  --sl-color-orange-high: var(--sl-color-white);
+  --sl-color-red-low: color-mix(in srgb, var(--blood) 15%, var(--sl-color-black));
+  --sl-color-red: var(--blood);
+  --sl-color-red-high: var(--sl-color-white);
+  --sl-color-purple-low: color-mix(in srgb, var(--magenta) 15%, var(--sl-color-black));
+  --sl-color-purple: var(--magenta);
+  --sl-color-purple-high: var(--sl-color-white);
+}
+
+/* Page texture, as in the themes: grid + scanlines (dark), scanlines (light). */
+body {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--concrete-0) 4%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--concrete-0) 4%, transparent) 1px, transparent 1px),
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgba(255, 255, 255, 0.025) 2px 3px);
+  background-size: 48px 48px, 48px 48px, auto;
+}
+:root[data-theme="light"] body {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.028) 2px 3px);
+  background-size: auto;
+}
+
+/* No rounded corners anywhere. */
+*, *::before, *::after { border-radius: 0 !important; }
+
+::selection { background: var(--nk-hl); color: var(--nk-hl-ink); }
+
+/* Chrome: heavy ink rules instead of hairlines. */
+header.header { border-bottom: 3px solid var(--nk-hl); }
+@media (min-width: 50rem) {
+  #starlight__sidebar { border-inline-end: 3px solid var(--nk-hl); }
+}
+.site-title { font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; }
+
+.sidebar-content [aria-current="page"],
+.sidebar-content [aria-current="page"]:hover,
+.sidebar-content [aria-current="page"]:focus {
+  background: var(--nk-hl);
+  color: var(--nk-hl-ink);
+  font-weight: 700;
+}
+
+/* Content. */
+.sl-markdown-content :is(h1, h2),
+h1#_top { font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; }
+.sl-markdown-content h2 { border-top: 5px solid var(--nk-hl); padding-top: 0.5rem; }
+
+/* Links: ink text, acid underline; inverted on hover. */
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--sl-color-text-accent);
+  font-weight: 600;
+  text-decoration: underline 3px var(--nk-accent);
+  text-underline-offset: 3px;
+}
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  background: var(--nk-hl);
+  color: var(--nk-hl-ink);
+}
+
+/* Buttons (hero actions): ink slab with an acid shadow, no blur. */
+.sl-link-button.primary {
+  background: var(--nk-hl);
+  border: 2px solid var(--nk-hl);
+  color: var(--nk-hl-ink);
+  box-shadow: 4px 4px 0 0 var(--nk-accent);
+}

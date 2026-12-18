@@ -8,6 +8,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "okcms",
+      customCss: ["./src/styles/null-kit.css"],
       description: "A Git-based CMS with a schema you can edit in the UI, built-in translations and media wherever you want it.",
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/ok-98/okcms" }],
       editLink: { baseUrl: "https://github.com/ok-98/okcms/edit/main/packages/docs/" },

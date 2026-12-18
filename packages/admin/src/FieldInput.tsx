@@ -24,7 +24,7 @@ export function FieldInput({ name, field, value, disabled, onChange }: Props) {
       return <input {...common} type="number" min={field.min} max={field.max} value={value == null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />;
     case "boolean":
       return (
-        <label className="toggle">
+        <label className="checkline">
           <input {...common} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} /> {value === true ? "Yes" : "No"}
         </label>
       );
