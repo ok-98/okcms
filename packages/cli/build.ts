@@ -1,12 +1,12 @@
 // Builds the published package: dist/cli.js (the CLI with @okcms/server, @okcms/core and
 // every npm dependency bundled in, so Node never loads .ts from node_modules) and
 // dist/admin (the built admin, served by `okcms dev`).
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { cpSync, rmSync } from "node:fs";
 import { build } from "esbuild";
 
 rmSync("dist", { recursive: true, force: true });
-execFileSync("pnpm", ["--filter", "@okcms/admin", "build"], { stdio: "inherit", shell: process.platform === "win32" });
+execSync("pnpm --filter @okcms/admin build", { stdio: "inherit" });
 await build({
   entryPoints: ["src/cli.ts"],
   outfile: "dist/cli.js",
