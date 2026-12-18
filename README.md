@@ -1,5 +1,7 @@
 # okcms
 
+[![npm](https://img.shields.io/npm/v/okcms)](https://www.npmjs.com/package/okcms)
+
 A Git-based CMS. Your content stays as Markdown, MDX and JSON files in your own GitHub repository. okcms gives you an editor on top of it:
 
 - **Schema in the repo, editable in the UI.** Collections and fields live in `.okcms/schema.json`. You can change them in the schema builder or by hand.
