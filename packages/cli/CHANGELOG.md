@@ -1,5 +1,11 @@
 # okcms
 
+## 0.2.0
+
+### Minor Changes
+
+- 0ea25a7: Entries and single translations can be deleted in the editor. Deleting an entry removes all its translations in one commit, and is refused if a file changed since you opened it.
+
 ## 0.1.1
 
 ### Patch Changes
