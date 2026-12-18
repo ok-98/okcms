@@ -1,8 +1,9 @@
 /*
   okcms admin, in null-kit's mono theme (mono-dark when the OS is dark; main.tsx
   sets data-theme). Colors come from null-kit's semantic tokens, so both themes
-  work from one set of rules: ink is the highlight, acid the only accent, status
-  colors only ever mean translation or save state. Square corners come from
+  work from one set of rules. Only semantic tokens (--color-*) are used: primary is
+  the highlight, secondary the graphite decoration, status colors only ever mean
+  translation or save state. No accent and no raw tokens (--acid, --concrete-*). Square corners come from
   data-null-kit-square on <html>.
 */
 @import "null-kit/css";
@@ -22,15 +23,15 @@
   --faint: color-mix(in srgb, var(--color-base-content) 45%, var(--color-base-100));
   --rule: var(--color-base-300);
   --rule-strong: var(--color-base-content);
-  --pencil: var(--color-base-content);
-  --pencil-ink: var(--color-base-100);
-  --pencil-wash: color-mix(in srgb, var(--color-accent) 35%, var(--color-base-100));
-  --accent: var(--color-accent);
+  --pencil: var(--color-primary);
+  --pencil-ink: var(--color-primary-content);
+  --decor: var(--color-secondary);
   --current: var(--color-success);
   --outdated: var(--color-warning);
   --outdated-wash: color-mix(in srgb, var(--color-warning) 22%, var(--color-base-100));
   --saved-wash: color-mix(in srgb, var(--color-success) 22%, var(--color-base-100));
-  --danger: var(--color-error);
+  /* Error colors are too light for text on light paper: mixed toward the ink. */
+  --danger: color-mix(in srgb, var(--color-error) 70%, var(--color-base-content));
   --danger-wash: color-mix(in srgb, var(--color-error) 15%, var(--color-base-100));
 
   --ui: var(--font-sans);
@@ -50,8 +51,6 @@
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
 }
-/* Blood red fails contrast as text on light concrete. */
-:root[data-theme="mono"] { --danger: color-mix(in srgb, var(--blood) 70%, black); }
 
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -81,10 +80,10 @@ button, .button {
 }
 button:not(:disabled):hover, .button:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 0 var(--rule-strong); }
 button:not(:disabled):active, .button:active { transform: translate(2px, 2px); box-shadow: none; }
-button.primary, .button.primary { background: var(--pencil); border-color: var(--pencil); color: var(--pencil-ink); box-shadow: 3px 3px 0 0 var(--accent); }
-button.primary:not(:disabled):hover, .button.primary:hover { box-shadow: 5px 5px 0 0 var(--accent); }
+button.primary, .button.primary { background: var(--pencil); border-color: var(--pencil); color: var(--pencil-ink); box-shadow: 3px 3px 0 0 var(--rule-strong); }
+button.primary:not(:disabled):hover, .button.primary:hover { box-shadow: 5px 5px 0 0 var(--rule-strong); }
 button:disabled { opacity: 0.45; cursor: default; }
-button.link { border: 0; padding: 0; background: none; box-shadow: none; transform: none; color: var(--ink); font: 600 var(--step--1) / 1.2 var(--ui); letter-spacing: 0; text-transform: none; text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+button.link { border: 0; padding: 0; background: none; box-shadow: none; transform: none; color: var(--ink); font: 600 var(--step--1) / 1.2 var(--ui); letter-spacing: 0; text-transform: none; text-decoration: underline 2px var(--decor); text-underline-offset: 3px; }
 button.link.danger, .danger { color: var(--danger); }
 button.icon { padding: 2px 8px; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font: var(--step-1) / 1.2 var(--ui); }
 button.icon:not(:disabled):hover { transform: none; box-shadow: none; border-color: var(--rule-strong); color: var(--ink); }
@@ -100,7 +99,7 @@ input, select, textarea {
   width: 100%;
 }
 input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--ink); margin: 0; }
-input:focus, select:focus, textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--pencil-wash); }
+input:focus, select:focus, textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--ink); }
 input:disabled, select:disabled, textarea:disabled { background: var(--raised); color: var(--muted); border-color: var(--rule); }
 textarea { resize: vertical; }
 .mono { font-family: var(--mono); font-size: var(--step--1); }
@@ -157,7 +156,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .overview { list-style: none; padding: 0; margin: 24px 0 0; border-top: 3px solid var(--rule-strong); }
 .overview li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
 .overview a { font: 500 var(--step-2) / 1.2 var(--text); text-decoration: none; }
-.overview a:hover { text-decoration: underline 3px var(--accent); text-underline-offset: 4px; }
+.overview a:hover { text-decoration: underline 3px var(--decor); text-underline-offset: 4px; }
 .overview .quiet { font: var(--step--1) var(--mono); }
 
 /* ---- entry list -------------------------------------------------------- */
@@ -173,7 +172,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
   border-bottom: 1px solid var(--rule);
   text-decoration: none;
 }
-.entries a:hover .entry-title { text-decoration: underline 3px var(--accent); text-underline-offset: 4px; }
+.entries a:hover .entry-title { text-decoration: underline 3px var(--decor); text-underline-offset: 4px; }
 .entry-title { grid-area: title; font: 500 var(--step-1) / 1.3 var(--text); }
 .entry-file { grid-area: file; color: var(--faint); font-size: var(--step--1); }
 .entry-langs { grid-area: langs; display: flex; gap: 4px; align-self: center; }
@@ -279,7 +278,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 /* Side by side: the source language is quoted on the left, the translation is written on the right. */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
 .pair-source {
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid var(--decor);
   padding: 6px 0 6px 16px;
   font: 400 var(--step-1) / 1.6 var(--text);
   color: var(--muted);
@@ -301,7 +300,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 /* ---- rich text --------------------------------------------------------- */
 
 .richtext { border: 2px solid var(--rule-strong); background: var(--surface); }
-.richtext:focus-within { box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 3px var(--pencil-wash); }
+.richtext:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
 .toolbar {
   position: sticky;
   top: 74px;
@@ -331,7 +330,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .prose h2 { font-size: 1.35em; }
 .prose h3 { font-size: 1.15em; }
 .prose p { margin: 0 0 0.9em; }
-.prose a { color: var(--ink); text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+.prose a { color: var(--ink); text-decoration: underline 2px var(--decor); text-underline-offset: 3px; }
 .prose blockquote { margin: 0 0 1em; padding-left: 16px; border-left: 4px solid var(--rule-strong); color: var(--muted); }
 .prose pre { font: var(--step--1) / 1.55 var(--mono); background: var(--raised); padding: 12px 14px; overflow-x: auto; font-style: normal; }
 .prose code { background: var(--raised); padding: 1px 4px; font-style: normal; }
@@ -340,7 +339,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .prose table { border-collapse: collapse; margin-bottom: 1em; font-size: 0.9em; }
 .prose th, .prose td { border: 1px solid var(--rule); padding: 4px 8px; }
 .prose img { max-width: 100%; }
-.ProseMirror-selectednode { outline: 3px solid var(--accent); }
+.ProseMirror-selectednode { outline: 3px solid var(--pencil); }
 
 /* MDX components are shown as cards in the flow of text. */
 .mdx-card {
@@ -348,7 +347,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
   font-style: normal;
   margin: 0 0 1em;
   border: 2px solid var(--rule-strong);
-  border-left: 6px solid var(--accent);
+  border-left: 6px solid var(--decor);
   background: var(--raised);
   color: var(--ink);
 }
@@ -358,7 +357,7 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .mdx-card pre { margin: 0; padding: 10px 12px; background: none; white-space: pre-wrap; color: var(--muted); }
 .mdx-card textarea { border: 0; font: var(--step--1) / 1.5 var(--mono); background: var(--surface); }
 .mdx-card-error { color: var(--danger); margin: 0; padding: 6px 12px; }
-.mdx-inline { font: 0.85em var(--mono); background: var(--pencil-wash); color: var(--ink); padding: 1px 4px; font-style: normal; }
+.mdx-inline { font: 0.85em var(--mono); background: var(--rule); color: var(--ink); padding: 1px 4px; font-style: normal; }
 
 /* ---- content model builder --------------------------------------------- */
 
