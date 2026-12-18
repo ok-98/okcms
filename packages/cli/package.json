@@ -1,13 +1,49 @@
 {
   "name": "okcms",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
-  "bin": {
-    "okcms": "./src/cli.ts"
+  "description": "A Git-based CMS: Markdown, MDX and JSON in your own repository, with a schema you can edit in the UI.",
+  "license": "MIT",
+  "author": "Kacper Olszanski",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ok-98/okcms.git",
+    "directory": "packages/cli"
   },
-  "dependencies": {
+  "bugs": {
+    "url": "https://github.com/ok-98/okcms/issues"
+  },
+  "homepage": "https://ok-98.github.io/okcms/",
+  "bin": {
+    "okcms": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "node build.ts",
+    "prepublishOnly": "pnpm run build"
+  },
+  "keywords": [
+    "cms",
+    "git-based-cms",
+    "headless-cms",
+    "markdown",
+    "mdx",
+    "astro",
+    "i18n"
+  ],
+  "devDependencies": {
     "@hono/node-server": "2.1.13",
     "@okcms/server": "workspace:*",
-    "hono": "5.0.3"
+    "hono": "5.0.3",
+    "esbuild": "0.28.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

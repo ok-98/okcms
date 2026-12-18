@@ -19,6 +19,8 @@ pnpm --filter @okcms/admin dev                   # Vite with HMR; proxies /api t
 pnpm --filter @okcms/worker dev:fake             # hosted Worker against a fake GitHub (worker/dev/fake-github.ts)
 pnpm docs:dev                                    # docs site (Starlight) with live reload
 pnpm docs:build                                  # build the docs; fails on broken pages
+pnpm changeset                                   # describe a change that should ship (see Releases)
+pnpm --filter okcms build                        # bundle the published package into packages/cli/dist
 ```
 
 There is no linter. Before calling work done, run `pnpm test` and `pnpm typecheck`, and update the docs (see below). Also build the admin (`pnpm --filter @okcms/admin build`) when it changed.
@@ -59,6 +61,19 @@ There is no linter. Before calling work done, run `pnpm test` and `pnpm typechec
   - Non-admins can't add new code. Code already in any locale of the entry stays allowed (`mdxCode` in core, checked in `ContentService.save`).
   - Pasted MDX is rebuilt from its source, and pasted code is refused (`pastedAttrs`).
 - **Links** in the editor never get an unsafe href (`editor/href.ts`).
+
+## Releases
+
+Only `okcms` (`packages/cli`) is published to npm. `build.ts` bundles the CLI with `@okcms/server`, `@okcms/core` and every npm dependency into `dist/cli.js`, and copies the built admin to `dist/admin`. So the package has no runtime dependencies, and the other packages stay `private`. Anything the CLI needs at runtime must be importable by esbuild or copied in `build.ts`.
+
+CI-driven via `.github/workflows/release.yml` (same flow as null-kit):
+
+1. Every change that should ship gets a changeset: `pnpm changeset`. Commit it with the change.
+2. Push to `main` → `check` job (typecheck, tests, package build) + `version` job, which opens/updates a **"Version Packages"** PR.
+3. Merge that PR → `version` job runs `changeset git-tag` and pushes `okcms@x.y.z`.
+4. Create a **GitHub release from that tag** → `publish` job checks the tag matches the package's `package.json`, builds it and runs `npm publish` via npm trusted publishing (OIDC, no token). Prereleases publish to the `next` dist-tag.
+
+Don't publish locally unless CI publishing is broken.
 
 ## Docs: keep them current
 

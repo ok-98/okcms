@@ -25,8 +25,10 @@ if (values.help || positionals[0] !== "dev") {
 
 const root = resolve(values.root);
 const port = Number(values.port);
-// ponytail: admin is served from the monorepo build; bundle it into this package before publishing.
-const adminDir = resolve(import.meta.dirname, "../../admin/dist");
+// The published package ships the admin next to the bundle (dist/admin, see build.ts);
+// in the monorepo it is the admin package's own build.
+const bundledAdmin = resolve(import.meta.dirname, "admin");
+const adminDir = existsSync(bundledAdmin) ? bundledAdmin : resolve(import.meta.dirname, "../../admin/dist");
 
 const backend = new LocalBackend(root);
 // Media secrets ("env:NAME" in the schema) come from this process's environment.

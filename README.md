@@ -7,18 +7,24 @@ A Git-based CMS. Your content stays as Markdown, MDX and JSON files in your own 
 - **Media wherever you want it.** Use several libraries per site: files committed to the repo, an S3-compatible bucket (R2, S3, B2, MinIO…), or your own upload endpoint.
 - **Editors don't need GitHub.** They sign in with an email link. Roles are admin, editor and reviewer (read only).
 
-Status: early development, not published to npm yet.
+Status: early development.
 
 ## Try it locally
 
-Needs Node 24+ and pnpm.
+Needs Node 24+. In your site's folder:
+
+```sh
+npx okcms dev           # opens the editor at http://localhost:4321
+```
+
+From a checkout of this repo (needs pnpm):
 
 ```sh
 pnpm install
 pnpm dev:example        # builds the admin, opens examples/blog at http://localhost:4321
 ```
 
-To edit your own site from this checkout, run:
+To edit your own site with the checkout's code, run:
 
 ```sh
 pnpm --filter @okcms/admin build

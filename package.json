@@ -8,9 +8,12 @@
     "test": "vitest run",
     "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/cli && tsc -p packages/admin",
     "docs:dev": "pnpm --filter @okcms/docs dev",
-    "docs:build": "pnpm --filter @okcms/docs build"
+    "docs:build": "pnpm --filter @okcms/docs build",
+    "changeset": "changeset",
+    "version": "changeset version"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@types/node": "26.6.12",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
