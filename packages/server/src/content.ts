@@ -247,6 +247,47 @@ export class ContentService {
     return { changed: [...changes, ...media].map((ch) => ch.path) };
   }
 
+  /** Deletes an entry with all its translations, or only the translation `locale`. Media files stay. */
+  async remove(collection: string, entry: string, locale?: string, baseShas: Record<string, string | null> = {}, author?: { name: string; email: string }) {
+    const [schema, c] = await this.collection(collection);
+    const { default: def } = schema.locales;
+    // The site reads a singleton's file by name, and translations can't exist without their source.
+    if (!locale && c.kind === "singleton") throw new ValidationError([{ path: "", message: "a singleton cannot be deleted" }]);
+    if (locale === def) throw new ValidationError([{ path: "", locale, message: "the default locale can only be deleted with the whole entry" }]);
+
+    const files = await this.readFiles(schema, c, entry);
+    const locales = Object.keys(files.data).filter((l) => !locale || l === locale);
+    if (!locales.length) throw new NotFoundError(locale ? `Entry "${entry}" has no translation "${locale}"` : `Entry "${entry}" not found`);
+
+    const changes: { path: string; content: string | null }[] = [];
+    if (locale && c.i18n === "inline") {
+      const parsed = files.parsed[def]!;
+      const data = structuredClone(parsed.data);
+      const drop = (parent: Record<string, any>, key: string) => {
+        if (!isObject(parent[key])) return;
+        delete parent[key][locale];
+        if (!Object.keys(parent[key]).length) delete parent[key];
+      };
+      for (const k of Object.keys(c.fields)) if (c.fields[k]!.localized) drop(data, k);
+      if (isObject(data[META_KEY])) {
+        drop(data[META_KEY], "from");
+        if (!Object.keys(data[META_KEY]).length) delete data[META_KEY];
+      }
+      changes.push({ path: entryPath(c, entry, def, schema.locales), content: serializeFile(parsed, data) });
+    } else {
+      // Inline locales share one file.
+      for (const path of new Set(locales.map((l) => entryPath(c, entry, l, schema.locales)))) changes.push({ path, content: null });
+    }
+
+    await this.backend.commit({
+      changes,
+      message: locale ? `okcms: delete ${locale} translation of ${collection}/${entry}` : `okcms: delete ${collection}/${entry}`,
+      author,
+      baseShas: Object.fromEntries(changes.map(({ path }) => [path, path in baseShas ? baseShas[path]! : files.shas[path]!])),
+    });
+    return { changed: changes.map((ch) => ch.path) };
+  }
+
   /** Loads the files of an entry for all locales, as logical per-locale data. */
   private async readFiles(schema: Schema, c: Collection, entry: string) {
     if (c.kind === "folder" && entry === SINGLETON) throw new NotFoundError("Not a singleton collection");

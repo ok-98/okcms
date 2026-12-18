@@ -49,6 +49,18 @@ test("multi-file save is one commit on main, credited to the editor", async () =
   expect((await content.get("posts", "p1")).locales.de?.title).toBe("Geändert");
 });
 
+test("deleting an entry is one commit that removes every locale, credited to the editor", async () => {
+  gh.push({ "posts/de/p1.md": "---\ntitle: Beitrag 1\n---\nText.\n" });
+  const content = new ContentService(backend());
+  const before = gh.head().sha;
+  const { shas } = await content.get("posts", "p1");
+  await content.remove("posts", "p1", undefined, shas, { name: "Cleo Client", email: "cleo@example.com" });
+  expect(gh.head().parents).toEqual([before]);
+  expect(gh.head().message).toBe("okcms: delete posts/p1\n\nCo-authored-by: Cleo Client <cleo@example.com>");
+  expect(Object.keys(gh.files()).filter((p) => p.endsWith("/p1.md"))).toEqual([]);
+  expect(gh.files()["posts/en/p2.md"]).toBeDefined();
+});
+
 test("conflict: the file changed on GitHub after the editor loaded it", async () => {
   const view = await new ContentService(backend()).get("posts", "p2");
   gh.push({ "posts/en/p2.md": "---\ntitle: Theirs\n---\nBody 2.\n" });

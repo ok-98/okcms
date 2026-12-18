@@ -34,9 +34,10 @@ export interface AppOptions {
   site(id: string, c: Context): Site | undefined | Promise<Site | undefined>;
 }
 
+const BaseShas = z.record(z.string(), z.string().nullable()).default({});
 const SaveBody = z.object({
   locales: z.record(z.string(), z.record(z.string(), z.unknown())),
-  baseShas: z.record(z.string(), z.string().nullable()).default({}),
+  baseShas: BaseShas,
   /** Uploads for git media libraries: path → base64. */
   media: z.record(z.string(), z.string()).optional(),
 });
@@ -86,6 +87,12 @@ export function createApp(opts: AppOptions) {
     const body = SaveBody.parse(await c.req.json());
     const staged = body.media ? (await media(c.var.site)).staged(body.media) : [];
     return c.json(await c.var.site.content.save(c.req.param("collection"), c.req.param("entry"), body.locales, body.baseShas, c.var.site.author, staged, !c.var.site.role || c.var.site.role === "admin"));
+  });
+
+  /** The whole entry, or one translation with `?locale=`. */
+  api.delete("/c/:collection/:entry", bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
+    const { baseShas } = z.object({ baseShas: BaseShas }).parse(await c.req.json());
+    return c.json(await c.var.site.content.remove(c.req.param("collection"), c.req.param("entry"), c.req.query("locale"), baseShas, c.var.site.author));
   });
 
   api.get("/media/:library", async (c) => c.json(await (await media(c.var.site)).list(c.req.param("library"), { prefix: c.req.query("prefix"), cursor: c.req.query("cursor") })));

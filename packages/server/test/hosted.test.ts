@@ -149,6 +149,7 @@ describe("setup and roles", () => {
     expect((await ed.send("GET", "/api/sites/site/members")).status).toBe(403);
     expect((await rev.send("GET", "/api/sites/site/c/posts")).status).toBe(200);
     expect((await rev.send("PUT", "/api/sites/site/c/posts/hello", { locales: { en: { title: "x" } } })).status).toBe(403);
+    expect((await rev.send("DELETE", "/api/sites/site/c/posts/hello", { baseShas: {} })).status).toBe(403);
 
     gh.addUser({ login: "other", name: null, email: "other@x.test" });
     await dev.send("POST", "/api/sites/site/members", { email: "other@x.test", role: "editor" });

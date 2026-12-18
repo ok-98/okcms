@@ -120,14 +120,14 @@ export function App({ hosted }: { hosted?: Hosted }) {
         ) : route.view !== "collection" && route.view !== "entry" ? (
           <Home schema={state.schema} isAdmin={isAdmin} />
         ) : (
-          <CollectionRoute schema={state.schema} route={route} changed={changed} />
+          <CollectionRoute schema={state.schema} route={route} changed={changed} canDelete={hosted?.site.role !== "reviewer"} />
         )}
       </main>
     </div>
   );
 }
 
-function CollectionRoute({ schema, route, changed }: { schema: Schema; route: { collection: string; entry?: string; locale?: string }; changed?: FileChange }) {
+function CollectionRoute({ schema, route, changed, canDelete }: { schema: Schema; route: { collection: string; entry?: string; locale?: string }; changed?: FileChange; canDelete: boolean }) {
   const collection = schema.collections[route.collection];
   if (!collection) return <Empty title={`There is no collection called “${route.collection}”`} action={<a href="#/">Back to overview</a>} />;
   if (!route.entry) return <EntryList key={route.collection} name={route.collection} collection={collection} changed={changed} />;
@@ -140,6 +140,7 @@ function CollectionRoute({ schema, route, changed }: { schema: Schema; route: { 
       entry={route.entry}
       locale={route.locale && schema.locales.available.includes(route.locale) ? route.locale : schema.locales.default}
       changed={changed}
+      canDelete={canDelete}
     />
   );
 }

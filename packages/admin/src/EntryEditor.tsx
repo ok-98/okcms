@@ -16,6 +16,7 @@ interface Props {
   entry: string;
   locale: string;
   changed?: FileChange;
+  canDelete: boolean;
 }
 
 type Message = { kind: "saved" | "error" | "conflict" | "external"; text: string };
@@ -27,7 +28,7 @@ const STATE_TEXT: Record<TranslationState, string> = {
   unknown: "Not checked yet",
 };
 
-export function EntryEditor({ schema, name, collection, entry, locale, changed }: Props) {
+export function EntryEditor({ schema, name, collection, entry, locale, changed, canDelete }: Props) {
   const { default: def, available } = schema.locales;
   const locales = collection.i18n === "none" ? [def] : available;
   const [view, setView] = useState<EntryView>();
@@ -80,6 +81,16 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed }
 
   const dirty = Object.keys(drafts).length > 0;
 
+  const showError = (e: unknown) => {
+    if (!(e instanceof ApiError)) throw e;
+    if (e.status === 422 && e.body.issues) {
+      setIssues(e.body.issues);
+      setMessage({ kind: "error", text: "Some fields need attention." });
+    } else if (e.status === 409) {
+      setMessage({ kind: "conflict", text: "This entry was changed somewhere else since you opened it." });
+    } else setMessage({ kind: "error", text: e.message });
+  };
+
   const save = async () => {
     flushEditors();
     const drafts = draftsRef.current;
@@ -96,13 +107,30 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed }
       await load();
       setMessage({ kind: "saved", text: changed.length ? `Saved ${changed.length === 1 ? changed[0] : `${changed.length} files`}.` : "Nothing to save." });
     } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
-      if (e.status === 422 && e.body.issues) {
-        setIssues(e.body.issues);
-        setMessage({ kind: "error", text: "Some fields need attention." });
-      } else if (e.status === 409) {
-        setMessage({ kind: "conflict", text: "This entry was changed somewhere else since you opened it." });
-      } else setMessage({ kind: "error", text: e.message });
+      showError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** Deletes the open translation, or on the source locale the whole entry. */
+  const remove = async () => {
+    if (!view || saving) return;
+    flushEditors();
+    const translation = locale !== def;
+    const others = Object.keys(view.locales).filter((l) => l !== def).map(languageName);
+    const what = translation ? `the ${languageName(locale)} translation of “${heading}”` : `“${heading}”${others.length ? ` and its translations (${others.join(", ")})` : ""}`;
+    if (!confirm(`Delete ${what}?${Object.keys(draftsRef.current).length ? " Your unsaved changes to this entry will be lost too." : ""}`)) return;
+    setSaving(true);
+    setMessage(undefined);
+    try {
+      await api.remove(name, entry, view.shas, translation ? locale : undefined);
+      // Replaces the history entry: going back must not open an editor for the deleted entry.
+      if (!translation) return location.replace(href("c", name));
+      await reload();
+      setMessage({ kind: "saved", text: `Deleted the ${languageName(locale)} translation.` });
+    } catch (e) {
+      showError(e);
     } finally {
       setSaving(false);
     }
@@ -281,6 +309,14 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed }
                 ))}
               </dl>
             </details>
+          )}
+
+          {canDelete && locale in view.locales && (translating || collection.kind === "folder") && (
+            <p className="danger-zone">
+              <button type="button" className="link danger" disabled={saving} onClick={remove}>
+                {translating ? `Delete ${languageName(locale)} translation` : "Delete entry"}
+              </button>
+            </p>
           )}
         </form>
       )}

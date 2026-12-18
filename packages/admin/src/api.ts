@@ -80,6 +80,9 @@ export const api = {
   get: (collection: string, entry: string) => call<EntryView>(`/c/${collection}/${encodeURIComponent(entry)}`),
   save: (collection: string, entry: string, locales: Record<string, EntryData>, baseShas: EntryView["shas"], media?: Record<string, string>) =>
     call<{ changed: string[] }>(`/c/${collection}/${encodeURIComponent(entry)}`, { method: "PUT", body: JSON.stringify({ locales, baseShas, media }) }),
+  /** Without `locale`: the entry with all its translations. */
+  remove: (collection: string, entry: string, baseShas: EntryView["shas"], locale?: string) =>
+    call<{ changed: string[] }>(`/c/${collection}/${encodeURIComponent(entry)}${locale ? `?locale=${encodeURIComponent(locale)}` : ""}`, { method: "DELETE", body: JSON.stringify({ baseShas }) }),
   media: (library: string, cursor?: string) => call<{ items: MediaItem[]; cursor?: string }>(`/media/${encodeURIComponent(library)}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
   createUpload: (library: string, file: File) =>
     call<UploadTicket>(`/media/${encodeURIComponent(library)}/uploads`, { method: "POST", body: JSON.stringify({ name: file.name, size: file.size }) }),

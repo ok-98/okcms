@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
@@ -213,6 +213,68 @@ describe("save", () => {
   test("request body size is limited", async () => {
     const res = await req("PUT", "/c/posts/hello", { locales: { en: { title: "x".repeat(41 * 1024 * 1024), date: "2024-01-01" } } });
     expect(res.status).toBe(413);
+  });
+});
+
+describe("delete", () => {
+  const exists = (p: string) => existsSync(join(root, p));
+
+  test("an entry goes with all its translations; other entries stay", async () => {
+    put("content/posts/en/other.mdx", HELLO_EN);
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const res = await req("DELETE", "/c/posts/hello", { baseShas: view.shas });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ changed: ["content/posts/en/hello.mdx", "content/posts/de/hello.mdx"] });
+    expect(exists("content/posts/en/hello.mdx")).toBe(false);
+    expect(exists("content/posts/de/hello.mdx")).toBe(false);
+    expect(file("content/posts/en/other.mdx")).toBe(HELLO_EN);
+    expect((await req("GET", "/c/posts/hello")).status).toBe(404);
+  });
+
+  test("one translation: the source file stays untouched", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    const res = await req("DELETE", "/c/posts/hello?locale=de", { baseShas: view.shas });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ changed: ["content/posts/de/hello.mdx"] });
+    expect(exists("content/posts/de/hello.mdx")).toBe(false);
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN);
+  });
+
+  test("inline translation: only that locale's values and hashes leave the file", async () => {
+    put("data/settings.json", JSON.stringify({ siteName: { en: "OK", de: "OK DE" }, email: "a@b.c", extra: 1, _okcms: { from: { de: { siteName: "12345678" } } } }, null, 2) + "\n");
+    const view = await (await req("GET", "/c/settings/_")).json();
+    const res = await req("DELETE", "/c/settings/_?locale=de", { baseShas: view.shas });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ changed: ["data/settings.json"] });
+    expect(JSON.parse(file("data/settings.json"))).toEqual({ siteName: { en: "OK" }, email: "a@b.c", extra: 1 });
+  });
+
+  test("conflict when any file changed after loading: nothing is deleted", async () => {
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    put("content/posts/de/hello.mdx", HELLO_DE.replace("Erster", "Neuer"));
+    const res = await req("DELETE", "/c/posts/hello", { baseShas: view.shas });
+    expect(res.status).toBe(409);
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN);
+    expect(file("content/posts/de/hello.mdx")).toContain("Neuer");
+  });
+
+  test("conflict when a translation was added after loading", async () => {
+    rmSync(join(root, "content/posts/de/hello.mdx"));
+    const view = await (await req("GET", "/c/posts/hello")).json();
+    put("content/posts/de/hello.mdx", HELLO_DE);
+    expect((await req("DELETE", "/c/posts/hello", { baseShas: view.shas })).status).toBe(409);
+    expect(exists("content/posts/en/hello.mdx")).toBe(true);
+  });
+
+  test("refused: singletons, the default locale on its own, things that don't exist, bad names", async () => {
+    const status = async (path: string) => (await req("DELETE", path, { baseShas: {} })).status;
+    expect(await status("/c/settings/_")).toBe(422);
+    expect(await status("/c/posts/hello?locale=en")).toBe(422);
+    expect(await status("/c/posts/missing")).toBe(404);
+    expect(await status("/c/posts/hello?locale=fr")).toBe(404);
+    expect(await status("/c/posts/..%2F..%2Fetc")).toBe(400);
+    expect(file("content/posts/en/hello.mdx")).toBe(HELLO_EN);
+    expect(exists("data/settings.json")).toBe(true);
   });
 });
 
