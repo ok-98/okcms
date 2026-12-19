@@ -69,6 +69,8 @@ Open http://localhost:8787, choose **Connect a GitHub repository** and pick `acm
 
 You install the GitHub App on a repository, and GitHub sends you back to okcms. You become the site's admin. Only people who are admins of the repository on GitHub can connect it, because connecting makes them admin of the okcms site.
 
+One account can manage many sites, one per repository. To add a site, choose **Connect another repository** next to your name, give the app access to the repository on GitHub and save, then pick it in okcms. With more than one site, the site name becomes a menu for switching between them.
+
 Choose **Only select repositories** when you install the app, so okcms can only reach the repositories it should edit.
 
 If you add **Email addresses** to the app after you approved it, GitHub keeps using your old approval and okcms cannot read your email address. Revoke the app under **Settings → Applications → Authorized GitHub Apps**, uninstall it under **Installed GitHub Apps**, then connect the repository again.
@@ -79,9 +81,11 @@ Sites are matched by GitHub's repository ID, so renaming or transferring the rep
 
 Admins invite people under **People** with an email address and a role (see [Roles](../../reference/roles/)). New people get an email with a sign-in link and never need a GitHub account. Changing the role of someone who is already a member doesn't send an email.
 
+People who already have an account can also choose **Sign in with GitHub**. okcms matches the primary email address of their GitHub account, and they keep the roles they have in okcms.
+
 Sign-in is invite-only:
 
-- Links are valid for 15 minutes and work once.
+- Email links are valid for 15 minutes and work once.
 - Sessions last 30 days and are extended while you use okcms.
 - Sign-in requests and invites are rate-limited per address, per IP and per inviter.
 

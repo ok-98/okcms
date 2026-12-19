@@ -145,6 +145,11 @@ export function createFakeGitHub(opts: { owner?: string; repo?: string; branch?:
     if (!u) return c.json({ error: "bad_verification_code" });
     return c.json({ access_token: u.token, token_type: "bearer" });
   });
+  // Stand-in for github.com's approval page: the first user approves at once.
+  app.get("/login/oauth/authorize", (c) => {
+    const { redirect_uri, state } = c.req.query();
+    return c.redirect(`${redirect_uri}?code=${users[0]!.code}&state=${state}`);
+  });
   const userOf = (auth: string | undefined) => users.find((u) => `Bearer ${u.token}` === auth);
   app.get("/user", (c) => {
     const u = userOf(c.req.header("authorization"));

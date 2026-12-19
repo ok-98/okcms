@@ -181,6 +181,7 @@ function Account({ hosted }: { hosted: Hosted }) {
         <span className="account-site" title={`${site.owner}/${site.repo}`}>{site.name}</span>
       )}
       <span className="quiet account-user" title={me.user.email}>{me.user.name ?? me.user.email}</span>
+      {site.role === "admin" && <a href="/github/install">Connect another repository</a>}
       <button className="link" onClick={signOut}>Sign out</button>
     </div>
   );

@@ -71,6 +71,7 @@ function SignIn() {
           <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           {error && <p className="field-error">{error}</p>}
           <button className="primary" type="submit">Email me a sign-in link</button>
+          <a className="button" href="/github/login">Sign in with GitHub</a>
           <p className="quiet signin-dev">
             Setting up a site? <a href="/github/install">Connect a GitHub repository</a>
           </p>

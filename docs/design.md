@@ -334,6 +334,8 @@ interface Backend {
 
 - **Login**: email magic link. Token = 32 random bytes, stored hashed, single use, 15 min expiry.
   Email is sent through an adapter (Cloudflare Email Sending or Resend).
+- **GitHub login**: for people who already have an account, matched by their verified primary GitHub email.
+  It creates no account and grants no role. Uses the GitHub App's OAuth client and its setup callback URL.
 - **Sessions**: random ID in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed in D1, 30-day sliding expiry.
 - **Invite-only**: no public sign-up. Admins invite by email; invite = membership row + magic link.
 - **First admin / site setup**: the person installing the GitHub App authorizes with GitHub during

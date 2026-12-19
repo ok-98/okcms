@@ -105,6 +105,64 @@ async function signIn(email: string) {
   return { b, ok: res.status === 303 };
 }
 
+/** Signs in with GitHub as the fake user with this OAuth code. */
+async function githubSignIn(code: string) {
+  const b = browser();
+  const start = await b.send("GET", "/github/login");
+  expect(start.status).toBe(302);
+  const url = new URL(start.headers.get("location")!);
+  expect(url.origin + url.pathname).toBe(`${GH}/login/oauth/authorize`);
+  expect(url.searchParams.get("client_id")).toBe("client");
+  // The GitHub App's registered callback URL, so signing in needs no extra app settings.
+  expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/github/setup`);
+  return { b, res: await b.send("GET", `/github/setup?code=${code}&state=${url.searchParams.get("state")}`) };
+}
+
+describe("sign in with GitHub", () => {
+  test("an admin gets back into their site", async () => {
+    await setupSite();
+    const { b, res } = await githubSignIn("code_dev");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/");
+    expect((await (await b.send("GET", "/api/me")).json()).sites).toMatchObject([{ id: "site", role: "admin" }]);
+  });
+
+  test("the role comes from the invitation, not from GitHub admin rights", async () => {
+    const dev = await setupSite();
+    gh.addUser({ login: "ed", name: null, email: "Ed@client.test" });
+    await dev.send("POST", "/api/sites/site/members", { email: "ed@client.test", role: "editor" });
+    const { b } = await githubSignIn("code_ed");
+    expect((await (await b.send("GET", "/api/me")).json()).sites).toMatchObject([{ id: "site", role: "editor" }]);
+  });
+
+  test("a GitHub user without an okcms account gets neither an account nor a session", async () => {
+    await setupSite();
+    gh.addUser({ login: "stranger", name: null, email: "stranger@x.test" });
+    const { b, res } = await githubSignIn("code_stranger");
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("stranger@x.test");
+    expect((await b.send("GET", "/api/me")).status).toBe(401);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM users").first()).toEqual({ n: 1 });
+  });
+
+  test("a sign-in that was not started in this browser is refused", async () => {
+    await setupSite();
+    const b = browser();
+    expect((await b.send("GET", "/github/setup?code=code_dev&state=forged")).status).toBe(400);
+    await b.send("GET", "/github/login");
+    expect((await b.send("GET", "/github/setup?code=code_dev&state=forged")).status).toBe(400);
+    expect((await b.send("GET", "/api/me")).status).toBe(401);
+  });
+
+  test("cancelling on GitHub returns to the sign-in page", async () => {
+    const b = browser();
+    const state = new URL((await b.send("GET", "/github/login")).headers.get("location")!).searchParams.get("state")!;
+    const res = await b.send("GET", `/github/setup?error=access_denied&state=${state}`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/");
+  });
+});
+
 describe("setup and roles", () => {
   test("GitHub install makes the developer admin; /api/me lists the site", async () => {
     const dev = await setupSite();

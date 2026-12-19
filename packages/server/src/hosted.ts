@@ -41,7 +41,7 @@ const DAY = 24 * 60 * MINUTE;
 const SESSION_DAYS = 30;
 const LOGIN_TTL = 15 * MINUTE;
 const COOKIE = "okcms_session";
-const STATE_COOKIE = "okcms_install_state";
+const STATE_COOKIE = "okcms_github_state";
 
 type User = { id: string; email: string; name: string | null };
 type Vars = { user: User };
@@ -289,21 +289,30 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
   // ---- connecting a repository (GitHub App installation) ----------------
   // The developer installs the app; GitHub sends them back with an OAuth code (user authorization
   // during installation). Their verified GitHub email becomes the site's first admin. Clients
-  // invited afterwards never need GitHub.
+  // invited afterwards never need GitHub, but people with an account may also sign in with it.
 
-  app.get("/github/install", (c) => {
+  const githubState = (c: Context) => {
     const state = randomToken();
     setCookie(c, STATE_COOKIE, state, { httpOnly: true, secure, sameSite: "Lax", path: "/github", maxAge: 3600 });
-    return c.redirect(`${webUrl}/apps/${encodeURIComponent(env.GITHUB_APP_SLUG)}/installations/new?state=${state}`);
-  });
+    return state;
+  };
+
+  app.get("/github/install", (c) => c.redirect(`${webUrl}/apps/${encodeURIComponent(env.GITHUB_APP_SLUG)}/installations/new?state=${githubState(c)}`));
+
+  // Comes back to /github/setup without an installation_id: that is the callback URL the app already has.
+  app.get("/github/login", (c) =>
+    c.redirect(`${webUrl}/login/oauth/authorize?${new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: `${origin}/github/setup`, state: githubState(c) })}`),
+  );
 
   app.get("/github/setup", async (c) => {
-    const { code, installation_id, state } = c.req.query();
+    const { code, installation_id, state, error: cancelled } = c.req.query();
+    if (cancelled) return c.redirect("/");
     const expected = getCookie(c, STATE_COOKIE);
-    // Without our state cookie this could be someone else's installation pushed onto this browser.
-    if (!code || !installation_id || !state || !expected || !sameSecret(state, expected)) {
-      return c.html(page("Start the setup from okcms", `<p class="quiet">This link is not part of a setup started here.</p><p><a href="/github/install">Connect a GitHub repository</a></p>`), 400);
+    // Without our state cookie this could be someone else's installation or account pushed onto this browser.
+    if (!code || !state || !expected || !sameSecret(state, expected)) {
+      return c.html(page("Start from okcms", `<p class="quiet">This link is not part of a sign-in or setup started here.</p><p><a href="/">Sign in</a> or <a href="/github/install">connect a GitHub repository</a></p>`), 400);
     }
+    const retry = installation_id ? "/github/install" : "/github/login";
     deleteCookie(c, STATE_COOKIE, { path: "/github" });
 
     const tokenRes = await fetch(`${webUrl}/login/oauth/access_token`, {
@@ -316,7 +325,7 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
       console.error("GitHub rejected GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET");
       return c.html(page("GitHub rejected okcms's credentials", `<p class="quiet">Whoever runs this okcms has to set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to the GitHub App's current values and deploy again.</p>`), 500);
     }
-    if (!access_token) return c.html(page("GitHub did not confirm the sign-in", `<p><a href="/github/install">Try again</a></p>`), 400);
+    if (!access_token) return c.html(page("GitHub did not confirm the sign-in", `<p><a href="${retry}">Try again</a></p>`), 400);
 
     const gh = { apiUrl: env.GITHUB_API_URL };
     const emails = (await request(gh, "/user/emails", { token: access_token }).catch((err) => {
@@ -330,13 +339,24 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
         page(
           "okcms cannot read your GitHub email address",
           `<p class="quiet">The GitHub App needs the account permission "Email addresses: Read-only". If it was added after you approved the app, approve it again:</p>
-<ol><li><a href="${esc(approval)}">Revoke the app's access</a> on GitHub.</li><li>Uninstall the app on GitHub.</li><li><a href="/github/install">Connect the repository again</a>.</li></ol>`,
+<ol><li><a href="${esc(approval)}">Revoke the app's access</a> on GitHub.</li>${installation_id ? "<li>Uninstall the app on GitHub.</li>" : ""}<li><a href="${retry}">${installation_id ? "Connect the repository" : "Sign in"} again</a>.</li></ol>`,
         ),
         400,
       );
     }
     const email = emails.find((e) => e.primary && e.verified)?.email;
     if (!email) return c.html(page("No verified email on GitHub", `<p class="quiet">Verify your primary email address on GitHub, then try again.</p>`), 400);
+
+    if (!installation_id) {
+      // Signing in is invite-only and grants nothing new: the account and its roles must already exist.
+      const known = await db.prepare("SELECT id FROM users WHERE email = ?").bind(normEmail(email)).first<{ id: string }>();
+      if (!known) {
+        return c.html(page("No okcms account for this address", `<p class="quiet">Your GitHub email address is ${esc(email)}. Ask the person who manages your site to invite it, or connect a repository of your own.</p><p><a href="/">Back to sign-in</a> or <a href="/github/install">connect a GitHub repository</a></p>`), 403);
+      }
+      await startSession(c, known.id);
+      return c.redirect("/", 303);
+    }
+
     const ghUser = (await request(gh, "/user", { token: access_token })) as { name: string | null; login: string };
     // Repos of this installation this GitHub user can see. Only repo admins may connect a repo: they
     // become okcms admin of it (also of an existing site), so read or push access is not enough.
