@@ -33,11 +33,11 @@ Check with `pnpm docs:build` from the repo root.
 
 ## Styling
 
-The site uses [null-kit](https://ok-98.github.io/null-kit/)'s `mono` theme in light mode and `mono-dark` in dark mode.
+The site uses [null-kit](https://ok-98.github.io/null-kit/)'s `ash` theme in light mode and `ash-dark` in dark mode.
 
-- The real theme files are loaded through `customCss`. A small Vite plugin in `astro.config.mjs` re-keys them from `data-theme="mono"`/`"mono-dark"` to the `"light"`/`"dark"` that Starlight writes on `<html>`.
+- The real theme files are loaded through `customCss`. A small Vite plugin in `astro.config.mjs` re-keys them from `data-theme="ash"`/`"ash-dark"` to the `"light"`/`"dark"` that Starlight writes on `<html>`.
 - `src/styles/null-kit.css` maps the theme's tokens onto Starlight's `--sl-*` variables and adds square corners and heavy rules. One mapping serves both themes.
-- **Use only semantic tokens**: `--color-primary`, `--color-secondary`, `--color-base-*`, `--color-info`/`success`/`warning`/`error` and their `-content`. Never raw tokens such as `--acid` or `--concrete-*`, which belong to null-kit's default theme, and no `--color-accent` (mono maps it to acid).
+- **Use only semantic tokens**: `--color-primary`, `--color-base-*`, `--color-info`/`success`/`warning`/`error` and their `-content`, `--rule-color` and `--shadow-slab*`. Never raw tokens such as `--acid` or `--concrete-*`, which belong to null-kit's default theme. `--color-secondary` is rust in ash, for destructive actions, so don't use it for decoration.
 - Only the tokens and themes are loaded, not null-kit's full stylesheet, whose reset would fight Starlight's layout. Check both light and dark.
 
 The repo's `.mcp.json` adds the `null-kit` MCP server (`null-kit-mcp`), which lists null-kit's components, utilities and tokens. Use it to look up token names and values.

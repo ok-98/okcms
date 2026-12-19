@@ -1,7 +1,7 @@
-/* null-kit look for Starlight: the mono theme in light mode, mono-dark in dark
+/* null-kit look for Starlight: the ash theme in light mode, ash-dark in dark
    (loaded through customCss and re-keyed in astro.config.mjs). Every color
    here is one of the theme's semantic tokens, so the theme decides: primary is
-   the ink highlight, secondary the graphite, status colors only for asides.
+   the steel highlight, the rule color draws borders, status colors only for asides.
    The full null-kit stylesheet isn't loaded: its reset would restyle
    Starlight's layout. The token file isn't in null-kit's package exports,
    hence the path; the themes need it. */
@@ -15,8 +15,8 @@
 
   --sl-color-white: var(--color-base-content);
   --sl-color-gray-1: color-mix(in srgb, var(--color-base-content) 90%, var(--color-base-100));
-  --sl-color-gray-2: color-mix(in srgb, var(--color-base-content) 75%, var(--color-base-100));
-  --sl-color-gray-3: color-mix(in srgb, var(--color-base-content) 55%, var(--color-base-100));
+  --sl-color-gray-2: color-mix(in srgb, var(--color-base-content) 85%, var(--color-base-100));
+  --sl-color-gray-3: color-mix(in srgb, var(--color-base-content) 70%, var(--color-base-100));
   --sl-color-gray-4: color-mix(in srgb, var(--color-base-content) 40%, var(--color-base-100));
   --sl-color-gray-5: var(--color-base-300);
   --sl-color-gray-6: var(--color-base-200);
@@ -48,9 +48,9 @@
 *, *::before, *::after { border-radius: 0 !important; }
 
 /* Chrome: heavy rules instead of hairlines. */
-header.header { border-bottom: 3px solid var(--color-base-content); }
+header.header { border-bottom: 3px solid var(--rule-color); }
 @media (min-width: 50rem) {
-  #starlight__sidebar { border-inline-end: 3px solid var(--color-base-content); }
+  #starlight__sidebar { border-inline-end: 3px solid var(--rule-color); }
 }
 .site-title { font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; }
 
@@ -65,13 +65,13 @@ header.header { border-bottom: 3px solid var(--color-base-content); }
 /* Content. */
 .sl-markdown-content :is(h1, h2),
 h1#_top { font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; }
-.sl-markdown-content h2 { border-top: 5px solid var(--color-base-content); padding-top: 0.5rem; }
+.sl-markdown-content h2 { border-top: 5px solid var(--rule-color); padding-top: 0.5rem; }
 
-/* Links: ink text, graphite underline; inverted on hover. */
+/* Links: ink text, rule-colored underline; inverted on hover. */
 .sl-markdown-content a:not(:where(.not-content *)) {
   color: var(--color-base-content);
   font-weight: 600;
-  text-decoration: underline 3px var(--color-secondary);
+  text-decoration: underline 3px var(--rule-color);
   text-underline-offset: 3px;
 }
 .sl-markdown-content a:not(:where(.not-content *)):hover {
@@ -85,5 +85,5 @@ h1#_top { font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; 
   background: var(--color-primary);
   border: 2px solid var(--color-primary);
   color: var(--color-primary-content);
-  box-shadow: 4px 4px 0 0 var(--color-secondary);
+  box-shadow: var(--shadow-slab);
 }

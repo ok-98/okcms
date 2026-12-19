@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "null-kit": { "command": "npx", "args": ["-y", "null-kit-mcp@0.1.6"] }
+    "null-kit": { "command": "npx", "args": ["-y", "null-kit-mcp@0.1.8"] }
   }
 }

@@ -1,14 +1,15 @@
 /*
-  okcms admin, in null-kit's mono theme (mono-dark when the OS is dark; main.tsx
+  okcms admin, in null-kit's ash theme (ash-dark when the OS is dark; main.tsx
   sets data-theme). Colors come from null-kit's semantic tokens, so both themes
-  work from one set of rules. Only semantic tokens (--color-*) are used: primary is
-  the highlight, secondary the graphite decoration, status colors only ever mean
-  translation or save state. No accent and no raw tokens (--acid, --concrete-*). Square corners come from
+  work from one set of rules. Only semantic tokens (--color-*, --rule-color,
+  --shadow-slab*) are used: primary is the highlight, the rule color draws borders and
+  decoration, status colors only ever mean translation or save state. No secondary (ash
+  makes it rust), no accent and no raw tokens (--acid, --concrete-*). Square corners come from
   data-null-kit-square on <html>.
 */
 @import "null-kit/css";
-@import "null-kit/themes/mono";
-@import "null-kit/themes/mono-dark";
+@import "null-kit/themes/ash";
+@import "null-kit/themes/ash-dark";
 
 :root {
   --font-sans: "Space Grotesk Variable", system-ui, sans-serif;
@@ -19,19 +20,19 @@
   --surface: var(--color-base-100);
   --raised: var(--color-base-200);
   --ink: var(--color-base-content);
-  --muted: var(--color-secondary);
-  --faint: color-mix(in srgb, var(--color-base-content) 45%, var(--color-base-100));
+  --muted: color-mix(in srgb, var(--color-base-content) 80%, var(--color-base-100));
+  --faint: color-mix(in srgb, var(--color-base-content) 66%, var(--color-base-100));
   --rule: var(--color-base-300);
-  --rule-strong: var(--color-base-content);
+  --rule-strong: var(--rule-color);
   --pencil: var(--color-primary);
   --pencil-ink: var(--color-primary-content);
-  --decor: var(--color-secondary);
+  --decor: var(--rule-color);
   --current: var(--color-success);
   --outdated: var(--color-warning);
   --outdated-wash: color-mix(in srgb, var(--color-warning) 22%, var(--color-base-100));
   --saved-wash: color-mix(in srgb, var(--color-success) 22%, var(--color-base-100));
   /* Error colors are too light for text on light paper: mixed toward the ink. */
-  --danger: color-mix(in srgb, var(--color-error) 70%, var(--color-base-content));
+  --danger: color-mix(in srgb, var(--color-error) 65%, var(--color-base-content));
   --danger-wash: color-mix(in srgb, var(--color-error) 15%, var(--color-base-100));
 
   --ui: var(--font-sans);
@@ -45,7 +46,7 @@
   --step-3: 2.125rem; /* 34 */
 
   --radius: 0;
-  --slab: 4px 4px 0 0 var(--color-base-content);
+  --slab: var(--shadow-slab);
   font: 400 var(--step-0) / 1.5 var(--ui);
   color: var(--ink);
   background: var(--paper);
@@ -62,7 +63,7 @@ code { font: 0.9em var(--mono); }
 
 /* ---- controls ---------------------------------------------------------- */
 
-/* Buttons follow null-kit's .btn: mono caps, ink border, slab shadow that lifts on hover. */
+/* Buttons follow null-kit's .btn: mono caps, rule border, slab shadow that lifts on hover. */
 button, .button {
   font: 600 12px / 1 var(--mono);
   letter-spacing: 0.08em;
@@ -72,23 +73,23 @@ button, .button {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 3px 3px 0 0 var(--rule-strong);
+  box-shadow: var(--shadow-slab-sm);
   cursor: pointer;
   text-decoration: none;
   display: inline-block;
   transition: transform 100ms, box-shadow 100ms;
 }
-button:not(:disabled):hover, .button:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 0 var(--rule-strong); }
+button:not(:disabled):hover, .button:hover { transform: translate(-1px, -1px); box-shadow: var(--shadow-slab); }
 button:not(:disabled):active, .button:active { transform: translate(2px, 2px); box-shadow: none; }
-button.primary, .button.primary { background: var(--pencil); border-color: var(--pencil); color: var(--pencil-ink); box-shadow: 3px 3px 0 0 var(--rule-strong); }
-button.primary:not(:disabled):hover, .button.primary:hover { box-shadow: 5px 5px 0 0 var(--rule-strong); }
+button.primary, .button.primary { background: var(--pencil); border-color: var(--pencil); color: var(--pencil-ink); box-shadow: var(--shadow-slab-sm); }
+button.primary:not(:disabled):hover, .button.primary:hover { box-shadow: var(--shadow-slab); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.link, .sidebar .account a { border: 0; padding: 0; background: none; box-shadow: none; transform: none; color: var(--ink); font: 600 var(--step--1) / 1.2 var(--ui); letter-spacing: 0; text-transform: none; text-decoration: underline 2px var(--decor); text-underline-offset: 3px; }
 button.link.danger, .danger { color: var(--danger); }
 button.icon { padding: 2px 8px; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font: var(--step-1) / 1.2 var(--ui); }
 button.icon:not(:disabled):hover { transform: none; box-shadow: none; border-color: var(--rule-strong); color: var(--ink); }
 
-/* Inputs follow null-kit's .input: mono text, ink border, inset ring on focus. */
+/* Inputs follow null-kit's .input: mono text, rule border, inset ring on focus. */
 input, select, textarea {
   font: var(--step--1) / 1.5 var(--mono);
   color: var(--ink);

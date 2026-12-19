@@ -33,10 +33,10 @@ Unedited content must come back byte-identical once it goes through the server's
 
 ## Design
 
-The admin uses [null-kit](https://ok-98.github.io/null-kit/), the same as the docs: its `mono` theme, or `mono-dark` when the OS is in dark mode (`main.tsx` sets `data-theme` and follows changes). Primary (ink) is the highlight, secondary (graphite) the decoration, and status colors only mean translation or save state. Fonts are Space Grotesk and JetBrains Mono, self-hosted through fontsource.
+The admin uses [null-kit](https://ok-98.github.io/null-kit/), the same as the docs: its `ash` theme, or `ash-dark` when the OS is in dark mode (`main.tsx` sets `data-theme` and follows changes). Primary (steel) is the highlight, the rule color draws borders and decoration, and status colors only mean translation or save state. Fonts are Space Grotesk and JetBrains Mono, self-hosted through fontsource.
 
 - `style.css` imports `null-kit/css` and the two theme files at its top. `data-null-kit-square` on `<html>` keeps every corner square.
-- `style.css` styles the app's own classes and plain elements (`button`, `input`, …) in null-kit's look. It uses only the variables at its top, which come from null-kit's semantic tokens (`--color-base-*`, `--color-primary`, …), so one set of rules serves both themes. Use only semantic tokens (`--color-primary`, `--color-secondary`, `--color-base-*`, the status colors and their `-content`), never raw ones like `--acid` or `--concrete-*`, and no `--color-accent` (mono maps it to acid). Check new UI in light and dark.
+- `style.css` styles the app's own classes and plain elements (`button`, `input`, …) in null-kit's look. It uses only the variables at its top, which come from null-kit's semantic tokens (`--color-base-*`, `--color-primary`, …), so one set of rules serves both themes. Use only semantic tokens (`--color-primary`, `--color-base-*`, the status colors and their `-content`, `--rule-color`, `--shadow-slab*`), never raw ones like `--acid` or `--concrete-*`. `--color-secondary` is rust in ash, for destructive actions, so don't use it for muted text or decoration. Check new UI in light and dark.
 - null-kit's component classes (`.btn`, `.badge`, `.alert`, …) are loaded too and can be used for new UI. Don't name your own classes after them: the admin's checkbox label class is `.checkline`, because null-kit's `.toggle` is a switch.
 - The repo's `.mcp.json` adds the `null-kit` MCP server, which lists null-kit's components and tokens.
 
