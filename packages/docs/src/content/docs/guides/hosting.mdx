@@ -33,6 +33,7 @@ Open http://localhost:8787, choose **Connect a GitHub repository** and pick `acm
    - Webhook: off
    - Repository permissions: **Contents: Read and write** (Metadata: Read is added automatically)
    - Account permissions: **Email addresses: Read-only**
+   - Where can this GitHub App be installed: **Only on this account**, unless other accounts should connect their own repositories (see [Who can connect](#who-can-connect))
 
    After creating the app, open its **Credentials** page. Create a client secret under **Client secrets** (GitHub shows it only once) and a private key under **Key pairs** (it downloads as a `.pem` file). Don't install the app yet; okcms does that in the last step.
 
@@ -87,6 +88,15 @@ Choose **Only select repositories** when you install the app, so okcms can only 
 If you add **Email addresses** to the app after you approved it, GitHub keeps using your old approval and okcms cannot read your email address. Revoke the app under **Settings → Applications → Authorized GitHub Apps**, uninstall it under **Installed GitHub Apps**, then connect the repository again.
 
 Sites are matched by GitHub's repository ID, so renaming or transferring the repository keeps the site, its members and its settings.
+
+### Who can connect
+
+The GitHub App's visibility decides this; okcms has no list of allowed accounts.
+
+- **Private** (**Only on this account**): only repositories of the account that owns the app can be connected. Repositories of your organizations can't, unless the organization owns the app.
+- **Public** (**Any account**): anyone on GitHub can connect a repository they administer. They become admin of that site only and don't see other sites. Their sites use your Cloudflare and Resend accounts, and your app gets write access to their repositories.
+
+Keep the app private if the sites are all yours. People you invite can edit either way.
 
 ## People
 
