@@ -4,3 +4,4 @@ coverage/
 .dev.vars
 .env*
 .astro/
+*.secrets.json

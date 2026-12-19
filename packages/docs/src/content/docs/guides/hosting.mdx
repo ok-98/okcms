@@ -65,6 +65,17 @@ Open http://localhost:8787, choose **Connect a GitHub repository** and pick `acm
 
 </Steps>
 
+## Updating
+
+Deploy again from `packages/worker`, with the same public URL and sender as before but without the secrets file. Cloudflare keeps the secrets it already has.
+
+```sh
+pnpm build
+OKCMS_PUBLIC_URL=https://cms.example.com OKCMS_MAIL_FROM="okcms <login@example.com>" npx cf deploy
+```
+
+To add or change a secret, pass `--secrets-file` with a file that holds only that secret. Keep the values in a password manager, because Cloudflare doesn't show them again, and delete the file after deploying.
+
 ## Connecting a repository
 
 You install the GitHub App on a repository, and GitHub sends you back to okcms. You become the site's admin. Only people who are admins of the repository on GitHub can connect it, because connecting makes them admin of the okcms site.
