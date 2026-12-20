@@ -1,28 +1,92 @@
 ---
 title: CLI
-description: okcms dev, the local editor.
+description: okcms dev, the local editor; okcms types, TypeScript types for your content; okcms mcp, content tools for AI agents.
 sidebar:
   order: 4
 ---
 
 ```sh
 okcms dev [--root <site dir>] [--port 4321]
+okcms types [--root <site dir>] [--out .okcms/types.ts]
+okcms mcp [--root <site dir>] [--allow-code]
 ```
 
-Run it with `npx okcms dev`, or install the `okcms` package in your site and run it from a package script. It needs Node 24 or newer.
+Run it with `npx okcms <command>`, or install the `okcms` package in your site and run it from a package script. It needs Node 24 or newer.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--root` | `.` | The site's folder, the one containing `.okcms/schema.json`. |
-| `--port` | `4321` | Port on `127.0.0.1`. |
 | `-h`, `--help` | | Show usage. |
+
+## okcms dev
+
+The editor in your browser.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--port` | `4321` | Port on `127.0.0.1`. |
 
 `okcms dev` reads and writes files in the site folder directly. It doesn't commit; review the changes with `git diff` and commit them yourself. When files change on disk, for example after `git pull`, open pages notice and reload what changed.
 
 Media secrets (`env:NAME` in the schema) come from its environment. See [Media](../../guides/media/#secrets).
 
-## Security
+### Security
 
 - It listens only on `127.0.0.1`.
 - It answers only requests whose `Host` (and `Origin`, if there is one) is `localhost`, `127.0.0.1` or `[::1]` on its port. This blocks other websites open in your browser, including DNS-rebinding tricks.
 - Anyone who can open the page can edit the site. Don't expose the port.
+
+## okcms types
+
+Writes TypeScript types for the data in your content files, generated from `.okcms/schema.json`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--out` | `.okcms/types.ts` in the site folder | File to write. A relative path is relative to the current folder. |
+
+The file exports:
+
+- `Locale`: the available locales, as a union of strings.
+- One interface per collection, named in PascalCase (`blog-posts` becomes `BlogPosts`), and `Collections`, which maps each collection name to its interface.
+- `<Name>Props` for each MDX component.
+
+Each interface describes what the site reads from a file. For md and mdx collections that is the frontmatter: the richtext field is the file's body, so it isn't in the interface. Fields that aren't `required` are optional and may be `null`. In `inline` collections, a localized field is an object with one value per locale. Dates, media URLs and references (the entry name) are strings. See [Fields](../fields/).
+
+```ts
+import type { Posts } from "../.okcms/types";
+```
+
+Run it again after changing the schema, for example in a `prebuild` script.
+
+## okcms mcp
+
+An [MCP](https://modelcontextprotocol.io) server on stdio. AI agents such as Claude Code can use it to read and edit the site's content. Every save goes through the same checks as the editor: the schema's validation, the i18n layout, shared fields copied into translations, and minimal diffs.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--allow-code` | off | Let saves add MDX `import`/`export` and `{expressions}`. These run as code when the site builds, so they are refused by default, as they are for editors. Code already in an entry stays allowed. See [MDX components](../../guides/mdx-components/). |
+
+It offers these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `get_schema` | The schema: locales, media libraries, collections and fields, components. |
+| `list_entries` | Entries of a collection with their titles and locales. |
+| `get_entry` | Field values per locale, the file versions, and which translations are outdated. |
+| `save_entry` | Creates or updates an entry, one or more whole locales at a time. Pass the versions from `get_entry` to fail instead of overwriting changes made in the meantime. |
+| `delete_entry` | Deletes an entry, or one translation of it. |
+| `list_media` | Files in a media library, with the URLs to put in image and file fields. |
+
+Like `okcms dev`, it writes files to disk and doesn't commit.
+
+To add it to Claude Code, put this in `.mcp.json` at the root of your site:
+
+```json
+{
+  "mcpServers": {
+    "okcms": { "command": "npx", "args": ["okcms", "mcp"] }
+  }
+}
+```
+
+Other agents take the same command. If an agent doesn't start servers in the site folder, add `"--root", "<site dir>"` to `args`.

@@ -436,7 +436,9 @@ support, and it lost tables and HTML in the same test.
 | M6 | i18n polish: outdated tracking, translation matrix, side-by-side editor | Changing an English title flags the German translation as outdated |
 
 After MVP: live preview (iframe + postMessage), draft branches/PRs, granular permissions, GitLab,
-MCP server for agents, hosted cloud.
+hosted cloud, MCP over HTTP for hosted sites (`mcpHandler` is transport-agnostic; needs OAuth).
+
+Done after MVP: `okcms mcp` (stdio, local files) and `okcms types` (plain TS interfaces, no runtime deps).
 
 ## 14. Open questions
 
@@ -446,4 +448,4 @@ MCP server for agents, hosted cloud.
 3. "Any static site" support: do we commit to Hugo/Jekyll/11ty file conventions or leave it to the schema paths?
 4. Should git-adapter media also be allowed to commit immediately (useful for media-only sessions)?
 5. Cloud tenancy: one shared GitHub App for the hosted cloud vs. per-customer apps.
-6. `okcms types`: generate plain TS types only, or also Astro content-collection / Zod config?
+6. ~~`okcms types`: plain TS or also Zod config?~~ Plain TS interfaces. Astro/Zod config can come later if users ask.

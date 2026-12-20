@@ -81,6 +81,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
+      '@okcms/core':
+        specifier: workspace:*
+        version: link:../core
       '@okcms/server':
         specifier: workspace:*
         version: link:../server
