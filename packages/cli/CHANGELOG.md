@@ -1,5 +1,11 @@
 # okcms
 
+## 0.2.2
+
+### Patch Changes
+
+- b0bfbf1: Editing a list in frontmatter no longer reformats it: `{ … }` items, quotes, comments and indentation are kept.
+
 ## 0.2.1
 
 ### Patch Changes
