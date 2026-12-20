@@ -1,5 +1,12 @@
 # okcms
 
+## 0.3.0
+
+### Minor Changes
+
+- d5eac32: New commands: `okcms types` writes TypeScript types for your collections from the schema, and `okcms mcp` is an MCP server that lets AI agents read and edit content with the same validation as the editor.
+- 2fb2c9f: New `okcms init`: writes `.okcms/schema.json` for a site that already has content, guessing collections, locales, i18n layouts and field types from the existing Markdown, MDX and JSON files.
+
 ## 0.2.2
 
 ### Patch Changes
