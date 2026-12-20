@@ -1,11 +1,12 @@
 ---
 title: CLI
-description: okcms dev, the local editor; okcms types, TypeScript types for your content; okcms mcp, content tools for AI agents.
+description: okcms init, a schema from existing content; okcms dev, the local editor; okcms types, TypeScript types for your content; okcms mcp, content tools for AI agents.
 sidebar:
   order: 4
 ---
 
 ```sh
+okcms init [--root <site dir>] [--force] [content dirs...]
 okcms dev [--root <site dir>] [--port 4321]
 okcms types [--root <site dir>] [--out .okcms/types.ts]
 okcms mcp [--root <site dir>] [--allow-code]
@@ -17,6 +18,31 @@ Run it with `npx okcms <command>`, or install the `okcms` package in your site a
 | --- | --- | --- |
 | `--root` | `.` | The site's folder, the one containing `.okcms/schema.json`. |
 | `-h`, `--help` | | Show usage. |
+
+## okcms init
+
+Writes `.okcms/schema.json` for a site that already has content, guessed from its files.
+
+```sh
+okcms init [--root <site dir>] [--force] [content dirs...]
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| content dirs | `src/content`, `content`, `src/data` and `data`, those that exist | Folders to read `.md`, `.mdx` and `.json` files from. Relative to the current folder. |
+| `--force` | off | Replace an existing schema. Without it, `init` stops if `.okcms/schema.json` exists. |
+
+It prints each collection it found and notes about what it guessed or left out. Check the result under **Content model** in `okcms dev` before relying on it.
+
+How it guesses:
+
+- **Collections.** Each folder of md or mdx files is a folder collection named after the folder. Subfolders are collections of their own. JSON files in one folder are a collection if they all share a key, and otherwise each file is a singleton.
+- **Locales.** A folder named after a language (`en`, `de`, `pt-BR`) inside a collection means the `folder` layout. `about.de.md` next to `about.md` means `suffix`. JSON values like `{ "en": …, "de": … }` mean `inline`. The default locale is `en` if it appears, and otherwise the most used one.
+- **Field types.** `2024-05-01` is a `date`, an ISO timestamp a `datetime`, an `http(s)://` address a `url`, multi-line text `text`, and other text `string`. Numbers, booleans, lists and objects map to `number`, `boolean`, `list` and `object`. md and mdx files get a `richtext` body field. When text values of a field disagree, it becomes `text` if any value has several lines, and `string` otherwise.
+- **Required.** A field is required when there are at least two values and every one is filled in.
+- **Shared fields.** A field is shared between languages only if every translated entry has the same value in all of its languages. Otherwise it is `localized`. Saving the default language overwrites shared fields in translations, so `init` only guesses shared when the files prove it.
+
+It never guesses `select`, `multiselect`, `image`, `file` or `reference`: lists of strings stay `list`s, and image paths stay `string`s with a note. Change them in the schema builder. A field whose values have different types, or whose name isn't a valid field name, is left out with a note. Its values stay in the files untouched.
 
 ## okcms dev
 

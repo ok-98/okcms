@@ -50,7 +50,7 @@ Read the docs at **https://ok-98.github.io/okcms/**. The source is in `packages/
 | `packages/core` | Schema types, validation, file formats, i18n |
 | `packages/server` | API (Hono), local and GitHub backends, accounts, media adapters |
 | `packages/admin` | Editor UI (React, Milkdown) |
-| `packages/cli` | `okcms dev`, `okcms types`, `okcms mcp` |
+| `packages/cli` | `okcms init`, `okcms dev`, `okcms types`, `okcms mcp` |
 | `packages/worker` | Cloudflare Worker deployment |
 | `packages/docs` | Documentation site (Starlight), itself editable with okcms |
 | `examples/blog` | Example site |

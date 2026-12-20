@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
-import { schemaTypes } from "@okcms/core";
+import { inferSchema, parseSchema, schemaTypes } from "@okcms/core";
 import { ContentService, createApp, mcpHandler, SCHEMA_PATH } from "@okcms/server";
 import { LocalBackend } from "@okcms/server/local";
 import { Hono } from "hono";
 import pkg from "../package.json" with { type: "json" };
 
-const USAGE = `okcms dev [--root <site dir>] [--port 4321]
+const USAGE = `okcms init [--root <site dir>] [--force] [content dirs...]
+  Write .okcms/schema.json, inferred from the existing content files.
+  Looks in src/content, content, src/data and data unless dirs are given.
+
+okcms dev [--root <site dir>] [--port 4321]
   Edit the site's content in the browser. Files are written to disk;
   commit them with git as usual.
 
@@ -29,12 +33,13 @@ const { positionals, values } = parseArgs({
     port: { type: "string", default: "4321" },
     out: { type: "string" },
     "allow-code": { type: "boolean", default: false },
+    force: { type: "boolean", default: false },
     help: { type: "boolean", short: "h" },
   },
 });
 
 const command = positionals[0];
-if (values.help || !["dev", "types", "mcp"].includes(command!)) {
+if (values.help || !["init", "dev", "types", "mcp"].includes(command!)) {
   console.log(USAGE);
   process.exit(values.help ? 0 : 1);
 }
@@ -44,7 +49,9 @@ const backend = new LocalBackend(root);
 // Media secrets ("env:NAME" in the schema) come from this process's environment.
 const localSite = () => ({ backend, content: new ContentService(backend), secret: (name: string) => process.env[name] });
 
-if (command === "types") {
+if (command === "init") {
+  await init(positionals.slice(1));
+} else if (command === "types") {
   const out = values.out ? resolve(values.out) : join(root, ".okcms/types.ts");
   try {
     const code = schemaTypes(await localSite().content.schema());
@@ -108,4 +115,37 @@ function dev(port: number) {
   serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => {
     console.log(`okcms dev → http://localhost:${port}\n  site: ${root}`);
   });
+}
+
+async function init(dirs: string[]) {
+  const schemaFile = join(root, SCHEMA_PATH);
+  if (existsSync(schemaFile) && !values.force) {
+    console.error(`! ${schemaFile} already exists. Use --force to replace it.`);
+    process.exit(1);
+  }
+  const roots = dirs.length ? dirs.map((d) => resolve(d)) : ["src/content", "content", "src/data", "data"].map((d) => join(root, d)).filter(existsSync);
+  const files: { path: string; content: string }[] = [];
+  for (const dir of roots) {
+    const rel = relative(root, dir).split(sep).join("/");
+    if (rel.startsWith("..")) {
+      console.error(`! ${dir} is outside the site folder ${root}`);
+      process.exit(1);
+    }
+    for (const path of await backend.listFiles(rel)) if (/\.(md|mdx|json)$/.test(path)) files.push({ path, content: (await backend.readFile(path))!.content });
+  }
+  if (!files.length) {
+    console.error(`! No .md, .mdx or .json files found in ${roots.length ? roots.join(", ") : "src/content, content, src/data or data"}. Pass the folders that hold your content: okcms init <dir>...`);
+    process.exit(1);
+  }
+
+  const { schema, notes } = inferSchema(files);
+  parseSchema(schema); // a failure here is a bug in inferSchema, not in the site
+  mkdirSync(dirname(schemaFile), { recursive: true });
+  writeFileSync(schemaFile, JSON.stringify(schema, null, 2) + "\n");
+
+  const { locales, collections } = schema as { locales: { available: string[] }; collections: Record<string, { kind: string; path: string; format: string; i18n: string; fields: object }> };
+  console.log(`okcms init → ${schemaFile}\n  locales: ${locales.available.join(", ")}`);
+  for (const [name, c] of Object.entries(collections)) console.log(`  ${name}: ${c.kind} ${c.format} at ${c.path}, i18n ${c.i18n}, ${Object.keys(c.fields).length} fields`);
+  for (const note of notes) console.log(`  note: ${note}`);
+  console.log("Check the guesses in the editor (okcms dev → Content model) before relying on them.");
 }

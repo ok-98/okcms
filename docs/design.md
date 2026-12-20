@@ -73,7 +73,7 @@ first-party cookies.
 | `@okcms/core` | Schema types + validation, file formats (md/mdx/json), i18n layouts, path resolution. Runtime-agnostic, no Node APIs. |
 | `@okcms/server` | Hono app, `Backend` interface + implementations, auth, media adapters, D1 access. |
 | `@okcms/admin` | React SPA. |
-| `okcms` (CLI) | `okcms dev`, `okcms init` (creates `.okcms/schema.json`, optionally a GitHub App via manifest flow), `okcms types`. |
+| `okcms` (CLI) | `okcms dev`, `okcms init` (infers `.okcms/schema.json` from existing content), `okcms types`, `okcms mcp`. A GitHub App manifest flow for self-hosters could join `init` later. |
 
 ## 3. Schema
 
@@ -438,7 +438,7 @@ support, and it lost tables and HTML in the same test.
 After MVP: live preview (iframe + postMessage), draft branches/PRs, granular permissions, GitLab,
 hosted cloud, MCP over HTTP for hosted sites (`mcpHandler` is transport-agnostic; needs OAuth).
 
-Done after MVP: `okcms mcp` (stdio, local files) and `okcms types` (plain TS interfaces, no runtime deps).
+Done after MVP: `okcms mcp` (stdio, local files), `okcms types` (plain TS interfaces, no runtime deps) and `okcms init` (schema inferred from content; never guesses select/media/reference, shares a field across locales only with proof).
 
 ## 14. Open questions
 

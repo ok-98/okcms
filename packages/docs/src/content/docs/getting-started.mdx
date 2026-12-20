@@ -19,7 +19,7 @@ You need Node 24 or newer.
 
    Open http://localhost:4321. Use `--root` to point it at another folder, and add `okcms` to your site's dev dependencies to pin a version. To try it without a site of your own, clone https://github.com/ok-98/okcms, run `pnpm install` and then `pnpm dev:example`, which opens the example blog in `examples/blog`.
 
-2. Describe your content in `.okcms/schema.json` in your site's folder. You can do this in the editor under **Content model**, or by hand:
+2. Describe your content in `.okcms/schema.json` in your site's folder. If the site already has content, `npx okcms init` writes a first version guessed from the files; see [CLI](../reference/cli/#okcms-init). You can also do this in the editor under **Content model**, or by hand:
 
    ```json
    {
