@@ -45,6 +45,19 @@ describe("markdown frontmatter", () => {
     ["change list item", "tags:\n  - a\n  - b\nx: 1", { tags: ["a", "c"], x: 1 }, "tags:\n  - a\n  - c\nx: 1"],
     ["flow list stays flow, comment stays", "tags: [a]   # note\nx: 1", { tags: ["a", "b"], x: 1 }, "tags: [a, b]   # note\nx: 1"],
     ["plain string becoming multi-line", "s: one\nx: 1", { s: "one\ntwo", x: 1 }, 's: |-\n  one\n  two\nx: 1'],
+    [
+      "edited list item keeps { } style and quotes",
+      "items:\n  - { l: 'A', v: 'one' }\n  - { l: 'B', v: 'two' }\nx: 1",
+      { items: [{ l: "A", v: "one" }, { l: "B", v: "2" }], x: 1 },
+      "items:\n  - { l: 'A', v: 'one' }\n  - { l: 'B', v: '2' }\nx: 1",
+    ],
+    [
+      "added, removed and moved list items keep the style and comments",
+      "items:\n  # first\n  - { l: 'A' }\n  - { l: 'B' } # bee\n  - { l: 'C' }\nx: 1",
+      { items: [{ l: "C" }, { l: "B" }, { l: "D" }], x: 1 },
+      "items:\n  # first\n  - { l: 'C' }\n  - { l: 'B' } # bee\n  - { l: 'D' }\nx: 1",
+    ],
+    ["unindented list stays unindented", "tags:\n- a\nx: 1", { tags: ["a", "b"], x: 1 }, "tags:\n- a\n- b\nx: 1"],
   ])("%s", (_name, yaml, data, expected) => {
     const f = parseFile("md", `---\n${yaml}\n---\nBody\n`);
     expect(serializeFile(f, data)).toBe(`---\n${expected}\n---\nBody\n`);

@@ -75,11 +75,12 @@ export function serializeFile(file: ParsedFile, data: EntryData, body = file.bod
   return file.eol === "\r\n" ? out.replace(/\n/g, "\r\n") : out;
 }
 
-const render = (node: Node | Pair) => {
+/** `original` is the text being replaced: `{ a: 1 }` padding and unindented `- ` lists are copied from it. */
+const render = (node: Node | Pair, original = "") => {
   const doc = new Document(new YAMLMap());
   if (node instanceof Pair) (doc.contents as YAMLMap).items.push(node);
   else doc.contents = node;
-  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n$/, "");
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: /[[{] /.test(original), indentSeq: !/^- /m.test(original) }).replace(/\n$/, "");
 };
 
 /**
@@ -111,7 +112,7 @@ function serializeFrontmatter(file: ParsedFile, data: EntryData): string {
       pair.key.commentBefore = undefined; // comments outside [start, end) are kept verbatim
       if (pair.value) pair.value.comment = undefined;
       pair.value = patchNode(doc, pair.value, file.data[key], data[key]);
-      edits.push({ start, end, text: render(pair) });
+      edits.push({ start, end, text: render(pair, yaml.slice(start, end)) });
     }
   }
   const added = Object.keys(data).filter((k) => !(k in file.data));
@@ -140,9 +141,37 @@ function patchNode(doc: Document, node: Node | null, before: unknown, after: unk
     }
     return node;
   }
-  const created = doc.createNode(after) as Node;
-  if (isSeq(node) && isSeq(created)) created.flow = node.flow; // keep [a, b] vs block list style
-  return created;
+  if (isSeq(node) && Array.isArray(before) && Array.isArray(after)) {
+    patchItems(doc, node.items as Node[], before, after);
+    return node;
+  }
+  return doc.createNode(after) as Node;
+}
+
+/** Keeps the old list item nodes, so their quoting, `{ }` style and comments survive. */
+function patchItems(doc: Document, items: Node[], before: unknown[], after: unknown[]) {
+  const old = [...items];
+  const used = new Set<number>();
+  // Unchanged items first, wherever they moved to.
+  const same = after.map((value) => {
+    const i = before.findIndex((b, i) => !used.has(i) && deepEqual(b, value));
+    if (i !== -1) used.add(i);
+    return i;
+  });
+  const last = old.at(-1)?.clone() as Node | undefined; // cloned before any item is patched
+  items.length = 0;
+  for (const [j, value] of after.entries()) {
+    const i = same[j]!;
+    if (i !== -1) items.push(old[i]!);
+    else if (j < old.length && !used.has(j)) {
+      used.add(j);
+      items.push(patchNode(doc, old[j]!, before[j], value)); // edited in place
+    } else if (last) {
+      const copy = last.clone() as Node; // new item, styled like its neighbour
+      copy.comment = copy.commentBefore = copy.spaceBefore = undefined;
+      items.push(patchNode(doc, copy, before.at(-1), value));
+    } else items.push(doc.createNode(value) as Node);
+  }
 }
 
 /** Returns `next` with keys ordered like `prev` (new keys appended), recursively. */
