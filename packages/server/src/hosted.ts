@@ -40,6 +40,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const SESSION_DAYS = 30;
 const LOGIN_TTL = 15 * MINUTE;
+// Invitees often read the email hours later. Still single-use and stored hashed; sign-in links stay short.
+const INVITE_TTL = 7 * DAY;
 const COOKIE = "okcms_session";
 const STATE_COOKIE = "okcms_github_state";
 
@@ -141,9 +143,10 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
   };
 
   const sendLoginLink = async (email: string, ip: string | null, subject: string, intro: string, sentBy: string | null = null) => {
+    const [ttl, valid] = sentBy ? [INVITE_TTL, "7 days"] : [LOGIN_TTL, "15 minutes"];
     const token = randomToken();
-    await db.prepare("INSERT INTO login_tokens (token_hash, email, ip, sent_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await hash(token), email, ip, sentBy, now(), now() + LOGIN_TTL).run();
-    await mail({ to: email, subject, text: `${intro}\n\n${origin}/auth/callback?token=${token}\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.` });
+    await db.prepare("INSERT INTO login_tokens (token_hash, email, ip, sent_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await hash(token), email, ip, sentBy, now(), now() + ttl).run();
+    await mail({ to: email, subject, text: `${intro}\n\n${origin}/auth/callback?token=${token}\n\nThe link works once and expires in ${valid}. If you did not ask for it, ignore this email.` });
   };
 
   // ---- magic-link login --------------------------------------------------
@@ -180,7 +183,7 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     // One statement claims the token, so two requests can never both use it.
     const claimed = await db.prepare("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING email").bind(now(), tokenHash, now()).first<{ email: string }>();
     const user = claimed ? await db.prepare("SELECT id FROM users WHERE email = ?").bind(claimed.email).first<{ id: string }>() : null;
-    if (!user) return c.html(page("This link does not work anymore", `<p class="quiet">Sign-in links work once and expire after 15 minutes.</p><p><a href="/">Request a new link</a></p>`), 400);
+    if (!user) return c.html(page("This link does not work anymore", `<p class="quiet">Sign-in links work once and expire after 15 minutes, invitations after 7 days. Your account still exists: request a new link with the same email address.</p><p><a href="/">Request a new link</a></p>`), 400);
     await startSession(c, user.id);
     return c.redirect("/", 303);
   });

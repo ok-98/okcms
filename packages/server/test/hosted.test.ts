@@ -310,6 +310,26 @@ describe("sign-in", () => {
     expect((await browser().send("POST", "/auth/callback", { token: late }, { form: true })).status).toBe(400);
   });
 
+  test("invitation links work once and last 7 days, sign-in links stay at 15 minutes", async () => {
+    const dev = await setupSite();
+    await dev.send("POST", "/api/sites/site/members", { email: "cleo@client.test", role: "editor" });
+    expect(mails.at(-1)!.text).toContain("expires in 7 days");
+    const token = mails.at(-1)!.text.match(/token=([0-9a-f]+)/)![1]!;
+    clock += 6 * 24 * 60 * 60_000; // read the email six days later
+    expect((await browser().send("POST", "/auth/callback", { token }, { form: true })).status).toBe(303);
+    expect((await browser().send("POST", "/auth/callback", { token }, { form: true })).status).toBe(400);
+
+    await dev.send("POST", "/api/sites/site/members", { email: "lee@client.test", role: "editor" });
+    const late = mails.at(-1)!.text.match(/token=([0-9a-f]+)/)![1]!;
+    clock += 7 * 24 * 60 * 60_000 + 60_000;
+    const expired = await browser().send("POST", "/auth/callback", { token: late }, { form: true });
+    expect(expired.status).toBe(400);
+    expect(await expired.text()).toContain("Your account still exists");
+    // ...and the invitee can still get in with a fresh sign-in link.
+    expect((await signIn("lee@client.test")).ok).toBe(true);
+    expect(mails.at(-1)!.text).toContain("expires in 15 minutes");
+  });
+
   test("at most 5 links per address per 15 minutes", async () => {
     await setupSite();
     for (let i = 0; i < 8; i++) await browser().send("POST", "/auth/login", { email: "dana@agency.test" });
