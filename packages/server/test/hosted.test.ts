@@ -330,6 +330,18 @@ describe("sign-in", () => {
     expect(mails.at(-1)!.text).toContain("expires in 15 minutes");
   });
 
+  test("people who already edit another site get a 15-minute invitation link", async () => {
+    // A long-lived link would open their other sites too; they can sign in as usual instead.
+    const dev = await setupSite();
+    await db.prepare("INSERT INTO users (id, email, name, created_at) VALUES ('u-max', 'max@client.test', NULL, 0)").run();
+    await db.prepare("INSERT INTO memberships (site_id, user_id, role) VALUES ('elsewhere', 'u-max', 'editor')").run();
+    await dev.send("POST", "/api/sites/site/members", { email: "max@client.test", role: "editor" });
+    expect(mails.at(-1)!.text).toContain("expires in 15 minutes");
+    const token = mails.at(-1)!.text.match(/token=([0-9a-f]+)/)![1]!;
+    clock += 16 * 60_000;
+    expect((await browser().send("POST", "/auth/callback", { token }, { form: true })).status).toBe(400);
+  });
+
   test("at most 5 links per address per 15 minutes", async () => {
     await setupSite();
     for (let i = 0; i < 8; i++) await browser().send("POST", "/auth/login", { email: "dana@agency.test" });

@@ -40,7 +40,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const SESSION_DAYS = 30;
 const LOGIN_TTL = 15 * MINUTE;
-// Invitees often read the email hours later. Still single-use and stored hashed; sign-in links stay short.
+// Invitees often read the email hours later. Only for accounts that can reach nothing but the inviting
+// site: an account with other sites already signs in normally and gets the short link. Still single-use, stored hashed.
 const INVITE_TTL = 7 * DAY;
 const COOKIE = "okcms_session";
 const STATE_COOKIE = "okcms_github_state";
@@ -142,8 +143,8 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     return user;
   };
 
-  const sendLoginLink = async (email: string, ip: string | null, subject: string, intro: string, sentBy: string | null = null) => {
-    const [ttl, valid] = sentBy ? [INVITE_TTL, "7 days"] : [LOGIN_TTL, "15 minutes"];
+  const sendLoginLink = async (email: string, ip: string | null, subject: string, intro: string, sentBy: string | null = null, long = false) => {
+    const [ttl, valid] = long ? [INVITE_TTL, "7 days"] : [LOGIN_TTL, "15 minutes"];
     const token = randomToken();
     await db.prepare("INSERT INTO login_tokens (token_hash, email, ip, sent_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)").bind(await hash(token), email, ip, sentBy, now(), now() + ttl).run();
     await mail({ to: email, subject, text: `${intro}\n\n${origin}/auth/callback?token=${token}\n\nThe link works once and expires in ${valid}. If you did not ask for it, ignore this email.` });
@@ -244,7 +245,8 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
       if ((perInviter?.n ?? 0) >= 20) return c.json({ error: "Too many invitations. Try again in 15 minutes." }, 429);
       if ((perEmail?.n ?? 0) < 5) {
         const name = (await db.prepare("SELECT repo FROM sites WHERE id = ?").bind(site).first<{ repo: string }>())?.repo ?? site;
-        await sendLoginLink(email, null, `You were invited to edit ${name}`, `${c.var.user.email} invited you to edit the site ${name} with okcms. Open this link to sign in:`, c.var.user.id);
+        const elsewhere = await db.prepare("SELECT COUNT(*) AS n FROM memberships WHERE user_id = ? AND site_id != ?").bind(user.id, site).first<{ n: number }>();
+        await sendLoginLink(email, null, `You were invited to edit ${name}`, `${c.var.user.email} invited you to edit the site ${name} with okcms. Open this link to sign in:`, c.var.user.id, !elsewhere?.n);
         invited = true;
       }
     }
