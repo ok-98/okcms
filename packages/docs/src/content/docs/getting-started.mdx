@@ -19,7 +19,7 @@ You need Node 24 or newer.
 
    Open http://localhost:4321. Use `--root` to point it at another folder, and add `okcms` to your site's dev dependencies to pin a version. To try it without a site of your own, clone https://github.com/ok-98/okcms, run `pnpm install` and then `pnpm dev:example`, which opens the example blog in `examples/blog`.
 
-2. Describe your content in `.okcms/schema.json` in your site's folder. If the site already has content, `npx okcms init` writes a first version guessed from the files; see [CLI](../reference/cli/#okcms-init). You can also do this in the editor under **Content model**, or by hand:
+2. Describe your content in `.okcms/schema.json` in your site's folder. If the site already has content, run `npx okcms init` and it writes a first version for you; see [Starting from existing content](#starting-from-existing-content). For a new site, build it in the editor under **Content model**, or write it by hand:
 
    ```json
    {
@@ -50,6 +50,34 @@ You need Node 24 or newer.
 
 </Steps>
 
+## Starting from existing content
+
+If your site already has Markdown, MDX or JSON content, let okcms write the first schema for you instead of describing everything by hand:
+
+```sh
+npx okcms init
+```
+
+It reads the files in `src/content`, `content`, `src/data` and `data`, or in the folders you name (`npx okcms init src/pages src/data`), and writes `.okcms/schema.json`. For the example blog it prints:
+
+```
+okcms init → my-site/.okcms/schema.json
+  locales: en, de
+  posts: folder mdx at src/content/posts, i18n folder, 6 fields
+  settings: singleton json at src/data/settings.json, i18n inline, 3 fields
+Check the guesses in the editor (okcms dev → Content model) before relying on them.
+```
+
+From the files it guesses:
+
+- **Collections:** one per content folder. JSON files in a folder are one collection if they all share a key; otherwise each file is a singleton.
+- **Languages:** folders like `en/` and `de/`, files like `about.de.md`, or JSON values like `{ "en": …, "de": … }`.
+- **Fields:** dates, links, text, numbers, yes/no values, lists and groups, from the values in your files.
+
+It plays safe where a wrong guess would cost you content. A field counts as shared between languages only if every translated entry has the same value in it; otherwise each language keeps its own. Fields whose values don't agree on a type are left out, and their values stay in your files untouched. It never guesses dropdowns, media pickers or references: change those under **Content model** in `okcms dev`. Lines starting with `note:` list what it left out and what it suggests you change.
+
+It doesn't overwrite an existing schema unless you add `--force`. The [CLI reference](../reference/cli/#okcms-init) lists every rule it follows.
+
 ## Deleting an entry
 
 **Delete entry** at the bottom of an entry's page removes the entry with all its translations. To remove only one language, see [Translations](../guides/translations/#deleting-a-translation). Uploaded media and references from other entries stay as they are, and singletons can't be deleted. If a file of the entry changed since you opened it, nothing is deleted and you are asked to load the new version first.
@@ -59,3 +87,4 @@ You need Node 24 or newer.
 - [Translations](../guides/translations/): file layouts and outdated translations.
 - [Media](../guides/media/): where uploaded files go.
 - [Field types](../reference/fields/): everything a field can be.
+- [CLI](../reference/cli/): `okcms init`, TypeScript types for your site's code (`okcms types`), and content tools for AI agents (`okcms mcp`).
