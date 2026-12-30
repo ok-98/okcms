@@ -324,3 +324,13 @@ describe("MDX code from editors", () => {
     expect(await as("admin")("en", EN + "\n{1 + 1}\n")).toBe(200);
   });
 });
+
+test("okcms dev --site-url previews another address, without touching the schema file", async () => {
+  const backend = new LocalBackend(root);
+  const dev = createApp({ site: () => ({ backend, content: new ContentService(backend), siteUrl: "http://localhost:3000" }) });
+  const get = async (path: string) => (await dev.request(`/api/sites/local${path}`)).json();
+  const before = file(".okcms/schema.json");
+  expect((await get("/schema")).siteUrl).toBe("http://localhost:3000");
+  expect(JSON.stringify(await get("/schema/raw"))).not.toContain("localhost:3000");
+  expect(file(".okcms/schema.json")).toBe(before);
+});
