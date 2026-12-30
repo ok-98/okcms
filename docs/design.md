@@ -435,7 +435,7 @@ support, and it lost tables and HTML in the same test.
 | M5 | Media: `git` (staged), `s3` (presigned), `http` (tickets) | Upload to R2 and to a custom endpoint from the same site |
 | M6 | i18n polish: outdated tracking, translation matrix, side-by-side editor | Changing an English title flags the German translation as outdated |
 
-After MVP: live preview (iframe + postMessage), draft branches/PRs, granular permissions, GitLab,
+After MVP: live preview (proposed, see section 15), draft branches/PRs, granular permissions, GitLab,
 hosted cloud, MCP over HTTP for hosted sites (`mcpHandler` is transport-agnostic; needs OAuth).
 
 Done after MVP: `okcms mcp` (stdio, local files), `okcms types` (plain TS interfaces, no runtime deps) and `okcms init` (schema inferred from content; never guesses select/media/reference, shares a field across locales only with proof).
@@ -449,3 +449,143 @@ Done after MVP: `okcms mcp` (stdio, local files), `okcms types` (plain TS interf
 4. Should git-adapter media also be allowed to commit immediately (useful for media-only sessions)?
 5. Cloud tenancy: one shared GitHub App for the hosted cloud vs. per-customer apps.
 6. ~~`okcms types`: plain TS or also Zod config?~~ Plain TS interfaces. Astro/Zod config can come later if users ask.
+
+## 15. Live preview (proposed, not built)
+
+### Why
+
+Clients who edit online fill in a form and cannot picture the result; today they see it only after a
+save has gone live. Live preview shows the site's real page next to the form and changes it while they
+type, before anything is saved.
+
+- **Goals:** works on static sites; one small script for any framework; visitors are never affected.
+- **Non-goals:** an exact render of MDX components, previewing entries that have no page yet, drafts.
+- **Failure would be:** a preview that shows wrong content without saying so, or a way for anyone but
+  the site's own okcms to change its pages.
+
+### Approaches considered
+
+| Approach | Trade-off |
+|---|---|
+| **Swap marked text inside the live page (chosen)** | Works on static sites, online and locally. Approximate: only marked parts change, components are placeholders. |
+| Re-render on the site's server for each edit | Exact, but every site needs a server and per-framework code, and MDX cannot be evaluated on Workers. |
+| Autosave to disk and let the site's dev server refresh | Exact and needs no site changes, but only works in `okcms dev`, so it does nothing for clients online. |
+
+Chosen on 2026-12-30, because the first users are clients online.
+
+### What the developer sets up
+
+1. The site's address and each collection's page path, in the schema or under **Content model**:
+
+   ```json
+   {
+     "siteUrl": "https://example.com",
+     "collections": {
+       "posts": { "page": { "en": "/blog/{entry}/", "de": "/de/blog/{slug}/" } },
+       "settings": { "page": "/" }
+     }
+   }
+   ```
+
+   `page` is one path for all languages or one per language. It may contain `{entry}`, `{locale}` and
+   `{<field>}` (the saved value of a top-level field in that language). Both keys are optional; a
+   collection or language without a path has no Preview button. A placeholder that names no field is a
+   schema error, renaming a field in the content model renames it in `page` too, and an entry whose
+   field is empty says which value its address is missing.
+
+2. A snippet in the site's layout. Visitors never download the script, because it is only loaded inside a frame:
+
+   ```html
+   <script>
+     if (window.parent !== window) {
+       const s = document.createElement("script");
+       s.src = "https://cms.example.com/preview.js";
+       document.head.append(s);
+     }
+   </script>
+   ```
+
+3. Marks where fields appear: `data-okcms="title"`, `data-okcms="social.0.label"` for nested values, and
+   `data-okcms="settings:siteName"` to name the collection when two of them share a field name on one page.
+
+4. If the site sends `frame-ancestors`, `X-Frame-Options` or `script-src` headers, they must allow the okcms address.
+
+### What the editor sees
+
+```
+┌ Hello world              [Preview] [Save] ┐
+│ Title [Hello wor|]  │  example.com/blog/… │
+│ Body  [..........]  │  Hello wor          │
+└─────────────────────┴─────────────────────┘
+```
+
+- **Preview** opens the page beside the form. The choice is remembered. On narrow screens it switches
+  between form and page. Opening it hides the source-language column, which can be switched back on.
+- What changes while typing:
+
+  | Field | In the page |
+  |---|---|
+  | `string`, `text` | text replaced |
+  | `image` | image replaced, also when the file is not saved yet |
+  | `richtext` | content replaced with rendered Markdown |
+  | everything else (dates, numbers, choices, links, …) | unchanged: the site formats these its own way |
+
+- A field is only replaced once it differs from what was loaded when the entry was opened. So real
+  components stay on the page until the body is edited. After that they are labeled boxes, with their
+  text content inside, until the site is rebuilt and the entry is opened again.
+- After a save online the edits stay visible, because the site has not been rebuilt yet. In `okcms dev`
+  the site's own refresh takes over.
+- Clicking a marked part focuses its field. Other links in the page do nothing, so the preview cannot
+  wander to a page the edits do not belong to.
+- Switching language loads that language's page. **Discard** reloads the page.
+- A body with a syntax error keeps the last good version on the page.
+- Reviewers can open the preview; it shows the page as it is.
+- Instead of a silently wrong preview:
+  - entry or translation never saved: "This page exists once the entry is saved and the site is rebuilt."
+  - page loads without marks (often a 404 while the site builds): says so, with **Reload**.
+  - page does not answer within 10 seconds: names the likely causes (framing blocked, snippet missing)
+    and links to the page.
+  - page redirects to another address (`www.`): names both addresses.
+
+### How it works
+
+- `preview.js` is one hand-written file in `packages/admin/public`, so the Worker and `okcms dev` both
+  serve it and it always matches the admin's version.
+- The page and the admin talk through `postMessage`:
+  - page → admin: `ready` with the marks it found, and `focus` with a field path
+  - admin → page: `update` with, per field, plain text, HTML, or an image as a URL or a `Blob`
+- Images from git libraries are sent as a `Blob` read through okcms, because the site does not have the file yet.
+- `core`: the two schema keys with validation, and a function that builds the page URL.
+- `admin`: a Markdown/MDX → HTML renderer (`mdast-util-to-hast` and `hast-util-to-html`, same family as
+  remark), the preview pane, and the inputs in the content model.
+- `okcms dev --site-url http://localhost:3000` replaces `siteUrl` for that run without writing it to the
+  schema. The site's snippet then has to load `preview.js` from okcms dev, for example through an env variable.
+- The server gets no new endpoint, no table and no GitHub permission.
+
+### Security rules (each gets a test where it can run without a browser)
+
+- `preview.js` accepts messages only when `event.origin` is the address it was loaded from and
+  `event.source` is the parent window. It does nothing outside a frame.
+- The admin accepts messages only from its own iframe and `siteUrl`'s origin, and sends to exactly that origin.
+- `siteUrl` must be `https:`, or `http:` on localhost, and never okcms's own address. Values put into
+  `page` are URL-encoded and cannot change the origin.
+- The iframe is sandboxed: scripts, forms and its own origin are allowed; navigating the okcms tab is not.
+- MDX code is never run. Raw HTML in a body is left out, and links keep the editor's safe-href rule.
+- Only admins can change `siteUrl` and `page`, like the rest of the schema.
+
+### Order of work
+
+1. **Risk check first:** a throwaway Next and Astro page. React may overwrite replaced text in parts it
+   controls in the browser. If re-applying the edit does not fix that, stop and revisit this design.
+2. Schema keys and page URLs in `core`.
+3. Renderer, `preview.js` and the preview pane.
+4. Content model inputs and `--site-url`.
+5. A "Live preview" guide, updates to the schema and CLI reference, and a changeset.
+
+Done when an editor signed in online types a title and a body on a static Astro site and on a Next site,
+sees both change in the page before saving, and a visitor's page load requests nothing from okcms.
+
+### Not in the first version
+
+Adding, removing or reordering list items in the page; layout that depends on a value; previews of
+unpublished entries (these come with draft branches); components rendered by plugins.
