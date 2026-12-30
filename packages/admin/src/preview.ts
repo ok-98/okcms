@@ -81,3 +81,15 @@ export function previewChanges(fields: Record<string, Field>, mdx: boolean, base
   for (const [k, f] of Object.entries(fields)) visit(f, k, baseline[k], current[k]);
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Messages from the page (public/preview.js)
+
+/** What a message says, or undefined for anything that is not from our frame or not from preview.js. */
+export function readMessage(e: { origin: string; source: unknown; data: unknown }, frame: unknown, siteOrigin: string): { ready: string[] } | { focus: string } | { wrongOrigin: string } | undefined {
+  if (!frame || e.source !== frame || !isObject(e.data)) return undefined;
+  const { okcms, marks, mark } = e.data;
+  const message =
+    okcms === "ready" && Array.isArray(marks) && marks.every((m) => typeof m === "string") ? { ready: marks as string[] } : okcms === "focus" && typeof mark === "string" ? { focus: mark } : undefined;
+  return message && e.origin !== siteOrigin ? { wrongOrigin: e.origin } : message;
+}

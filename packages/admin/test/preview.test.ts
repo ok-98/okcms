@@ -1,6 +1,6 @@
 import type { Field } from "@okcms/core";
 import { describe, expect, test } from "vitest";
-import { bodyHtml, previewChanges } from "../src/preview.ts";
+import { bodyHtml, previewChanges, readMessage } from "../src/preview.ts";
 
 describe("bodyHtml", () => {
   test("Markdown becomes HTML, code never does", () => {
@@ -78,4 +78,16 @@ describe("previewChanges", () => {
   test("a body that does not parse yet is skipped, the rest is sent", () => {
     expect(changes({ title: "New", body: "<Cal" }, ["body"])).toEqual([["title", { text: "New" }]]);
   });
+});
+
+test("messages count only from our frame, and only in the expected shape", () => {
+  const frame = {};
+  const read = (data: unknown, over: object = {}) => readMessage({ origin: "https://example.com", source: frame, data, ...over }, frame, "https://example.com");
+  expect(read({ okcms: "ready", marks: ["title"] })).toEqual({ ready: ["title"] });
+  expect(read({ okcms: "focus", mark: "posts:links.0.label" })).toEqual({ focus: "posts:links.0.label" });
+  expect(read({ okcms: "ready", marks: [] }, { source: {} })).toBeUndefined();
+  expect(read({ okcms: "ready", marks: [] }, { source: null })).toBeUndefined();
+  expect(read({ okcms: "ready", marks: [] }, { origin: "https://www.example.com" })).toEqual({ wrongOrigin: "https://www.example.com" });
+  for (const junk of [null, "ready", { okcms: "ready" }, { okcms: "ready", marks: [1] }, { okcms: "focus", mark: 1 }, { type: "other" }]) expect(read(junk), JSON.stringify(junk)).toBeUndefined();
+  expect(read({ type: "other" }, { origin: "https://www.example.com" })).toBeUndefined();
 });
