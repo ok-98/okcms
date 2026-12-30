@@ -3,12 +3,14 @@ import type { EntryData, Schema } from "./schema.ts";
 /** Placeholders in a `page` address: {entry}, {locale} or a top-level field. */
 export const PLACEHOLDER = /\{([^{}]*)\}/g;
 
-/** https, or http on this machine; without credentials, query or hash. A base path is fine. */
+/** Whether a valid address points to this machine. */
+export const isLocalUrl = (url: string): boolean => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
+
+/** https, or http on this machine; without credentials, query, hash or whitespace. A base path is fine. */
 export function isSiteUrl(value: string): boolean {
   if (!URL.canParse(value)) return false;
   const u = new URL(value);
-  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]";
-  return (u.protocol === "https:" || (u.protocol === "http:" && local)) && !u.username && !u.password && !/[?#]/.test(value);
+  return (u.protocol === "https:" || (u.protocol === "http:" && isLocalUrl(value))) && !u.username && !u.password && !/[?#\s]/.test(value);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { type Collection, type EntryData, type Field, pageUrl, type Schema, type TranslationState, withSharedFields } from "@okcms/core";
+import { type Collection, type EntryData, type Field, isLocalUrl, pageUrl, type Schema, type TranslationState } from "@okcms/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { FileChange } from "./App.tsx";
@@ -9,6 +9,7 @@ import { pendingTitles, titleKey } from "./EntryList.tsx";
 import { FieldInput, FieldLabel } from "./FieldInput.tsx";
 import { humanize, languageName } from "./i18n.ts";
 import { Preview } from "./Preview.tsx";
+import { shownIn } from "./preview.ts";
 import { href, useTitle, useUnsavedGuard } from "./router.ts";
 
 interface Props {
@@ -80,8 +81,9 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
     setLoadError(undefined);
     try {
       const loaded = await api.get(name, entry);
-      // Online a save changes nothing on the site yet; next to a dev server it does.
-      baseline.current = hosted ? { ...loaded.locales, ...baseline.current } : loaded.locales;
+      // A published site shows a save only after its next build; a dev server next to okcms dev shows it right away.
+      const rebuilds = hosted || !schema.siteUrl || !isLocalUrl(schema.siteUrl);
+      baseline.current = rebuilds ? { ...loaded.locales, ...baseline.current } : loaded.locales;
       setView(loaded);
       setIsNew(false);
     } catch (e) {
@@ -93,7 +95,7 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
       const key = titleKey(collection);
       if (title && key && !Object.keys(draftsRef.current).length) setDrafts({ [def]: { [key]: title } });
     }
-  }, [name, entry, collection, def, hosted]);
+  }, [name, entry, collection, def, hosted, schema.siteUrl]);
 
   useEffect(() => void load(), [load]);
 
@@ -252,6 +254,10 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
     setShowsPage(!previewOn);
     if (!previewOn) setCompare(false); // three columns are too narrow to work in
   };
+  const showField = (key: string) => {
+    flushSync(() => setShowsPage(false)); // the form has to be visible to take the focus
+    focusField(key);
+  };
   const discard = () => confirm("Discard your unsaved changes to this entry?") && void reload();
 
   const startTranslation = () => {
@@ -367,7 +373,7 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
                     {!f || f.hidden ? (
                       label
                     ) : at === locale ? (
-                      <button type="button" className="link" onClick={() => focusField(key)}>
+                      <button type="button" className="link" onClick={() => showField(key)}>
                         {text}
                       </button>
                     ) : (
@@ -483,18 +489,15 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
             <p className="notice notice-external">The page address needs a value for {collection.fields[page.missing]?.label ?? humanize(page.missing)}.</p>
           ) : (
             <Preview
-              key={`${page.url} ${generation}`}
+              key={`${page.url} ${locale} ${generation}`}
               url={page.url}
               siteUrl={schema.siteUrl!}
               collection={name}
               fields={collection.fields}
               mdx={collection.format === "mdx"}
-              baseline={baseline.current[locale] ?? saved}
-              current={translating ? withSharedFields(collection, data, source) : data}
-              onFocus={(key) => {
-                flushSync(() => setShowsPage(false)); // the form has to be visible to take the focus
-                focusField(key);
-              }}
+              baseline={shownIn(collection, baseline.current, locale, def)}
+              current={shownIn(collection, { ...view.locales, ...drafts }, locale, def)}
+              onFocus={showField}
             />
           )}
         </aside>

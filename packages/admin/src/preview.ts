@@ -1,5 +1,5 @@
 // Live preview, the parts without a DOM: which values the site's page should show, and as what.
-import { type EntryData, type Field, parseBody } from "@okcms/core";
+import { type Collection, type EntryData, type Field, parseBody, withSharedFields } from "@okcms/core";
 import { toHtml } from "hast-util-to-html";
 import { toHast } from "mdast-util-to-hast";
 import { isSafeHref } from "./editor/href.ts";
@@ -52,6 +52,12 @@ export type PreviewValue = { text: string } | { html: string } | { image: string
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** An entry as its page shows it: a translation takes its shared fields from the default language, whatever its own file says. */
+export function shownIn(c: Collection, files: Record<string, EntryData>, locale: string, defaultLocale: string): EntryData {
+  const own = files[locale] ?? {};
+  return locale === defaultLocale ? own : withSharedFields(c, own, files[defaultLocale] ?? {});
+}
+
 /**
  * Values that differ from `baseline` (what the page was built with, as far as we know), by path.
  * Paths in `sent` are included even when equal: the page still shows an earlier edit there.
@@ -93,6 +99,13 @@ export function readMessage(e: { origin: string; source: unknown; data: unknown 
     okcms === "ready" && Array.isArray(marks) && marks.every((m) => typeof m === "string") ? { ready: marks as string[] } : okcms === "focus" && typeof mark === "string" ? { focus: mark } : undefined;
   return message && e.origin !== siteOrigin ? { wrongOrigin: e.origin } : message;
 }
+
+/** Whether some mark belongs to a field of this collection. A "not found" page can have marks too, such as the site name. */
+export const hasMarksOf = (marks: string[], collection: string, fields: Record<string, Field>): boolean =>
+  marks.some((mark) => {
+    const [owner, path] = mark.includes(":") ? mark.split(":", 2) : [collection, mark];
+    return owner === collection && Object.hasOwn(fields, path!.split(".")[0]!);
+  });
 
 // ---------------------------------------------------------------------------
 // Page addresses in the content model

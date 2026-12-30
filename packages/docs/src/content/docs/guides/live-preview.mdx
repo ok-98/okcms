@@ -27,7 +27,7 @@ With live preview, the editor has a **Preview** button. It opens the entry's rea
 
    `page` is one path for all languages or one per language. It can contain `{entry}` (the file name), `{locale}` and the key of any top-level field. Fields use their saved value in that language. A collection or language without a path has no Preview button.
 
-2. **Load the script in your layout.** Replace `https://cms.example.com` with the address of your okcms. The script is only requested when the page is shown inside a frame, so visitors never load anything from okcms.
+2. **Load the script in your layout.** Replace `https://cms.example.com` with the address of your okcms. The script is only requested when the page is shown inside a frame, so visitors load nothing from okcms. If another site shows your page in a frame, the script loads there but does nothing.
 
    <Tabs syncKey="framework">
    <TabItem label="Astro">
@@ -103,9 +103,9 @@ If your site sends these headers, they have to allow the address of your okcms:
 | `richtext` | The content is replaced with the rendered Markdown. |
 | All others | Nothing. Your site formats dates, numbers and choices its own way. |
 
-A field changes in the page once it differs from the entry as it was when you opened it. Online, edits stay visible after you save, because the site still has to rebuild. If you close the entry and open it again before the rebuild is done, the page shows the old content. **Discard** goes back to the published page.
+A field changes in the page once it differs from the entry as it was when you opened it. Edits stay visible after you save, because the site still has to rebuild. If you close the entry and open it again before the rebuild is done, the page shows the old content. **Discard** goes back to the last saved version.
 
-Click a marked part of the page to jump to its field. Links in the page do nothing.
+Click a marked part of the page to jump to its field. Links and forms in the page do nothing.
 
 ## What it can't show
 

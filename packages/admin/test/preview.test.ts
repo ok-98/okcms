@@ -1,6 +1,6 @@
-import type { Field } from "@okcms/core";
+import { type Field, parseSchema } from "@okcms/core";
 import { describe, expect, test } from "vitest";
-import { bodyHtml, dropLocale, previewChanges, readMessage, renameInPage } from "../src/preview.ts";
+import { bodyHtml, dropLocale, hasMarksOf, previewChanges, readMessage, renameInPage, shownIn } from "../src/preview.ts";
 
 describe("bodyHtml", () => {
   test("Markdown becomes HTML, code never does", () => {
@@ -103,4 +103,29 @@ test("page addresses follow renamed fields and removed languages", () => {
   expect(dropLocale({ de: "/b" }, "de")).toBeUndefined();
   expect(dropLocale("/a", "de")).toBe("/a");
   expect(dropLocale(undefined, "de")).toBeUndefined();
+});
+
+test("opening a translation changes nothing, even when its file has its own shared values", () => {
+  const posts = parseSchema({
+    version: 1,
+    locales: { default: "en", available: ["en", "de"] },
+    media: { repo: { adapter: "git", dir: "public" } },
+    collections: { posts: { kind: "folder", path: "posts", format: "md", i18n: "folder", fields: { title: { type: "string", localized: true }, cover: { type: "image", library: "repo" } } } },
+  }).collections.posts!;
+  const files = { en: { title: "Hi" }, de: { title: "Hallo", cover: "/de.png" } };
+  const changes = (now: Record<string, object>) => previewChanges(posts.fields, false, shownIn(posts, files, "de", "en"), shownIn(posts, now as typeof files, "de", "en"), new Set());
+  expect(changes(files)).toEqual([]);
+  // An edit of the shared value still shows in the translation.
+  expect(changes({ ...files, en: { title: "Hi", cover: "/new.png" } })).toEqual([["cover", { image: "/new.png", library: "repo" }]]);
+  expect(shownIn(posts, files, "en", "en")).toEqual(files.en);
+});
+
+test("only marks of the entry's own fields make a page editable", () => {
+  const fields: Record<string, Field> = { title: { type: "string" }, links: { type: "list", of: { type: "string" } } };
+  const has = (...marks: string[]) => hasMarksOf(marks, "posts", fields);
+  expect(has("title")).toBe(true);
+  expect(has("posts:links.0")).toBe(true);
+  // A "not found" page still has the site's header.
+  expect(has("settings:siteName", "settings:title", "tagline")).toBe(false);
+  expect(has()).toBe(false);
 });

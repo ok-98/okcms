@@ -9,7 +9,12 @@ class El {
   attrs: Record<string, string>;
   html: string;
   children: El[];
-  hidden = false;
+  css: Record<string, string> = {};
+  style = {
+    setProperty: (n: string, v: string, priority = "") => void (this.css[n] = `${v} ${priority}`.trim()),
+    getPropertyPriority: (n: string) => (this.css[n]?.endsWith("important") ? "important" : ""),
+    removeProperty: (n: string) => void delete this.css[n],
+  };
   constructor(attrs: Record<string, string> = {}, html = "", children: El[] = []) {
     [this.attrs, this.html, this.children] = [attrs, html, children];
   }
@@ -99,9 +104,10 @@ test("images: new source without the old variants, hidden when removed", () => {
   page.update([["cover", { image: "https://cdn.example/b.png" }]]);
   expect(img.attrs).toEqual({ tag: "img", src: "https://cdn.example/b.png" });
   page.update([["cover", { image: "" }]]);
-  expect(img.hidden).toBe(true);
+  // Not the hidden attribute: a site rule such as img { display: block } would win over it.
+  expect(img.css).toEqual({ display: "none important" });
   page.update([["cover", { image: new Blob(["x"]) }]]);
-  expect(img.hidden).toBe(false);
+  expect(img.css).toEqual({});
   expect(img.attrs.src).toMatch(/^blob:/);
 });
 
@@ -116,6 +122,7 @@ test("values are put back when the site's own code overwrites them", () => {
 
 test("clicks go to the field, links lead nowhere", () => {
   const page = run([]);
+  page.update([]);
   const stopped: string[] = [];
   const click = (target: El) => page.fire("click", { target, preventDefault: () => stopped.push("prevent"), stopPropagation: () => stopped.push("stop") });
   click(new El({ "data-okcms": "title" }));
@@ -124,4 +131,35 @@ test("clicks go to the field, links lead nowhere", () => {
   click(new El({ tag: "a" }));
   expect(stopped).toEqual(["prevent", "stop"]);
   expect(page.posted.length).toBe(1);
+});
+
+test("links keep working when someone else frames the site", () => {
+  const page = run([new El({ "data-okcms": "title" })]);
+  const stopped: string[] = [];
+  const click = () => page.fire("click", { target: new El({ tag: "a" }), preventDefault: () => stopped.push("prevent"), stopPropagation: () => stopped.push("stop") });
+  page.fire("load");
+  page.update([], { origin: "https://partner.example" });
+  click();
+  expect(stopped).toEqual([]);
+  page.update([]); // now okcms itself answered
+  click();
+  expect(stopped).toEqual(["prevent", "stop"]);
+});
+
+test("gives up when a script of the site keeps rewriting a mark", () => {
+  const [title, other] = [new El({ "data-okcms": "title" }), new El({ "data-okcms": "intro" })];
+  const page = run([title, other]);
+  page.update([["title", { text: "Hi :)" }], ["intro", { text: "New" }]]);
+  let rounds = 0;
+  while (title.html !== "Hi ☺" && ++rounds < 100) {
+    title.html = "Hi ☺";
+    page.observers.forEach((fn) => fn());
+  }
+  expect(rounds).toBeLessThan(20);
+  // Other marks are still put back, and the next edit is shown.
+  other.html = "Old";
+  page.observers.forEach((fn) => fn());
+  expect(other.html).toBe("New");
+  page.update([["title", { text: "New :)" }]]);
+  expect(title.html).toBe("New :)");
 });

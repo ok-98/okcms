@@ -533,8 +533,8 @@ Chosen on 2026-12-30, because the first users are clients online.
 - A field is only replaced once it differs from what was loaded when the entry was opened. So real
   components stay on the page until the body is edited. After that they are labeled boxes, with their
   text content inside, until the site is rebuilt and the entry is opened again.
-- After a save online the edits stay visible, because the site has not been rebuilt yet. In `okcms dev`
-  the site's own refresh takes over.
+- After a save the edits stay visible, because the site has not been rebuilt yet. When `okcms dev` shows
+  a local dev server, the site's own refresh takes over.
 - Clicking a marked part focuses its field. Other links in the page do nothing, so the preview cannot
   wander to a page the edits do not belong to.
 - Switching language loads that language's page. **Discard** reloads the page.
@@ -542,7 +542,7 @@ Chosen on 2026-12-30, because the first users are clients online.
 - Reviewers can open the preview; it shows the page as it is.
 - Instead of a silently wrong preview:
   - entry or translation never saved: "This page exists once the entry is saved and the site is rebuilt."
-  - page loads without marks (often a 404 while the site builds): says so, with **Reload**.
+  - page loads without marks for this entry (often a 404 while the site builds): says so, with **Reload**.
   - page does not answer within 10 seconds: names the likely causes (framing blocked, snippet missing)
     and links to the page.
   - page redirects to another address (`www.`): names both addresses.
@@ -565,11 +565,12 @@ Chosen on 2026-12-30, because the first users are clients online.
 ### Security rules (each gets a test where it can run without a browser)
 
 - `preview.js` accepts messages only when `event.origin` is the address it was loaded from and
-  `event.source` is the parent window. It does nothing outside a frame.
+  `event.source` is the parent window. It does nothing outside a frame, and leaves the page alone until
+  okcms has answered, so sites embedded elsewhere keep working.
 - The admin accepts messages only from its own iframe and `siteUrl`'s origin, and sends to exactly that origin.
 - `siteUrl` must be `https:`, or `http:` on localhost, and never okcms's own address. Values put into
   `page` are URL-encoded and cannot change the origin.
-- The iframe is sandboxed: scripts, forms and its own origin are allowed; navigating the okcms tab is not.
+- The iframe is sandboxed: scripts and its own origin are allowed; submitting forms and navigating the okcms tab are not.
 - MDX code is never run. Raw HTML in a body is left out, and links keep the editor's safe-href rule.
 - Only admins can change `siteUrl` and `page`, like the rest of the schema.
 

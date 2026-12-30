@@ -1,7 +1,7 @@
 import type { EntryData, Field } from "@okcms/core";
 import { useEffect, useRef, useState } from "react";
 import { previewUrl } from "./Media.tsx";
-import { previewChanges, readMessage } from "./preview.ts";
+import { hasMarksOf, previewChanges, readMessage } from "./preview.ts";
 
 interface Props {
   url: string;
@@ -31,7 +31,8 @@ export function Preview(props: Props) {
   const connected = useRef(false);
   const [attempt, setAttempt] = useState(0);
 
-  const post = (path: string, value: object) => frame.current?.contentWindow?.postMessage({ okcms: "update", collection: latest.current.collection, values: [[path, value]] }, siteOrigin);
+  const update = (values: [path: string, value: object][]) => frame.current?.contentWindow?.postMessage({ okcms: "update", collection: latest.current.collection, values }, siteOrigin);
+  const post = (path: string, value: object) => update([[path, value]]);
 
   const send = () => {
     if (!connected.current) return;
@@ -66,7 +67,8 @@ export function Preview(props: Props) {
       }
       // Also after the page reloaded itself: it is back to its built content.
       sent.current.clear();
-      connected.current = message.ready.length > 0;
+      connected.current = hasMarksOf(message.ready, latest.current.collection, latest.current.fields);
+      update([]); // tells the page that it is okcms showing it
       setState({ kind: connected.current ? "connected" : "unmarked" });
       send();
     };
@@ -125,8 +127,8 @@ export function Preview(props: Props) {
           {problem}
         </p>
       )}
-      {/* No allow-top-navigation: the page can't take over the okcms tab. */}
-      <iframe key={attempt} ref={frame} src={url} title="Preview" sandbox="allow-scripts allow-same-origin allow-forms" />
+      {/* No allow-top-navigation: the page can't take over the okcms tab. No allow-forms: submitting one would leave the page. */}
+      <iframe key={attempt} ref={frame} src={url} title="Preview" sandbox="allow-scripts allow-same-origin" />
     </>
   );
 }

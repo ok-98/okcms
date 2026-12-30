@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isSiteUrl, pageUrl, parseSchema } from "../src/index.ts";
+import { isLocalUrl, isSiteUrl, pageUrl, parseSchema } from "../src/index.ts";
 
 const raw = {
   version: 1,
@@ -64,11 +64,16 @@ describe("schema", () => {
   };
 
   test("siteUrl is a plain https address, or http on this machine", () => {
-    for (const bad of ["http://example.com", "javascript:alert(1)", "https://user:pw@example.com", "https://example.com/?a=1", "https://example.com/#x", "example.com", ""]) {
+    for (const bad of ["http://example.com", "javascript:alert(1)", "https://user:pw@example.com", "https://example.com/?a=1", "https://example.com/#x", "example.com", "", "https://example.com ", " https://example.com", "https://exam\nple.com"]) {
       expect(isSiteUrl(bad), bad).toBe(false);
       expect(issues((d) => (d.siteUrl = bad)), bad).toEqual(["siteUrl"]);
     }
     for (const ok of ["https://example.com", "https://x.io/base/", "http://localhost:3000", "http://127.0.0.1:3000"]) expect(isSiteUrl(ok), ok).toBe(true);
+  });
+
+  test("knows sites on this machine", () => {
+    for (const local of ["http://localhost:3000", "https://localhost", "http://127.0.0.1:3000/x", "http://[::1]:3000"]) expect(isLocalUrl(local), local).toBe(true);
+    expect(isLocalUrl("https://localhost.example.com")).toBe(false);
   });
 
   test("page addresses are checked", () => {
