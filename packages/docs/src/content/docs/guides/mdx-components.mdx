@@ -34,6 +34,8 @@ Without `components` the field offers all of them. Each name must be declared in
 
 Every MDX element (components, `import` and `export` lines, `{expressions}`) shows as a card with its source. **Edit source** changes it. okcms never rewrites MDX it doesn't edit, so components you wrote by hand survive saving byte for byte.
 
+Text with a syntax error, such as a component that is never closed, can't be shown this way. The field then shows the source and the error, so you can fix it there.
+
 Your site still has to provide the components. Import them in the file, or pass them to your MDX renderer. When a translation is started, okcms copies the source's `import` and `export` lines into it, so components keep working in every language.
 
 ## Code in MDX is for admins

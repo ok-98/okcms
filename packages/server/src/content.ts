@@ -68,7 +68,7 @@ export class ContentService {
   schema(): Promise<Schema> {
     return (this.parsedSchema ??= this.backend.readFile(SCHEMA_PATH).then((file) => {
       if (!file) throw new NotFoundError(`${SCHEMA_PATH} not found`);
-      return parseSchema(JSON.parse(file.content));
+      return parseSchema(this.schemaJson(file.content));
     }));
   }
 
@@ -76,8 +76,12 @@ export class ContentService {
   async rawSchema(): Promise<{ schema: unknown; sha: string | null }> {
     const file = await this.backend.readFile(SCHEMA_PATH);
     if (!file) return { schema: null, sha: null };
+    return { schema: this.schemaJson(file.content), sha: file.sha };
+  }
+
+  private schemaJson(content: string): unknown {
     try {
-      return { schema: JSON.parse(file.content), sha: file.sha };
+      return JSON.parse(content);
     } catch (e) {
       throw new ValidationError([{ path: "", message: `${SCHEMA_PATH} is not valid JSON: ${(e as Error).message}` }]);
     }
@@ -128,7 +132,7 @@ export class ContentService {
         return { entry, title: titleKey ? (data?.[titleKey] as string | undefined) : undefined, locales: c.i18n === "inline" ? Object.keys(view.locales) : locales };
       }),
     );
-    return out.sort((a, b) => a.entry.localeCompare(b.entry));
+    return out.sort((a, b) => a.entry.localeCompare(b.entry, "en", { numeric: true }));
   }
 
   async get(collection: string, entry: string): Promise<EntryView> {
@@ -224,8 +228,16 @@ export class ContentService {
           }
           // MDX code runs when the site builds (often in CI with secrets): only admins may add it.
           // Code already in any locale of this entry stays allowed, so translations can copy it.
-          if (!allowCode && c.format === "mdx") {
-            const known = new Set(Object.values(files.parsed).flatMap((p) => [...mdxCode(p?.body ?? "")]));
+          // An untouched body has no new code (and one that doesn't parse can't be checked).
+          if (!allowCode && c.format === "mdx" && !(parsed && body === parsed.body)) {
+            const codeIn = (text = "") => {
+              try {
+                return [...mdxCode(text)];
+              } catch {
+                return []; // broken file: none of its code counts as known
+              }
+            };
+            const known = new Set(Object.values(files.parsed).flatMap((p) => codeIn(p?.body)));
             if ([...mdxCode(body)].some((code) => !known.has(code)))
               throw new ValidationError([{ locale, path: bk, message: "Only admins can add import/export or {expressions}: they run as code when the site is built" }]);
           }

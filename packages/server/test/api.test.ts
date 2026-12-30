@@ -306,6 +306,20 @@ describe("MDX code from editors", () => {
     expect(await save("de", "import Box from './Box.astro';\n\nErster Absatz.\n")).toBe(200);
   });
 
+  test("editors may repair a body that does not parse, without adding code", async () => {
+    const save = as("editor");
+    const broken = "---\ntitle: Hello\ndate: 2024-01-01\n---\n<Box>\nnever closed {secret\n";
+    put("content/posts/en/hello.mdx", broken);
+    expect(await save("en", "<Box>\n\nclosed {secret}\n\n</Box>\n")).toBe(422);
+    expect(file("content/posts/en/hello.mdx")).toBe(broken);
+    expect(await save("en", "<Box>\n\nclosed\n\n</Box>\n")).toBe(200);
+  });
+
+  test("a schema.json that is not JSON is reported, not a server error", async () => {
+    put(".okcms/schema.json", "{ oops");
+    expect((await app.request("/api/sites/local/schema")).status).toBe(422);
+  });
+
   test("admins may add code", async () => {
     expect(await as("admin")("en", EN + "\n{1 + 1}\n")).toBe(200);
   });

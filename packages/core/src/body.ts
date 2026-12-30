@@ -32,11 +32,18 @@ function blocks(text: string, mdx: boolean): Block[] {
  * wrapping...). Top-level blocks that did not change structurally keep their exact original
  * text; only new or changed blocks take the editor's text.
  *
- * Throws if either body does not parse (e.g. invalid MDX).
+ * Throws if the edited body does not parse (e.g. invalid MDX).
  */
 export function mergeBody(original: string, edited: string, opts: { mdx: boolean }): string {
-  const a = blocks(original, opts.mdx);
+  // Also lets the other fields of an entry with a broken body be saved.
+  if (edited === original) return original;
   const b = blocks(edited, opts.mdx);
+  let a: Block[];
+  try {
+    a = blocks(original, opts.mdx);
+  } catch {
+    return edited; // the edit repairs a body that did not parse: there are no blocks to keep
+  }
   const match = lcs(a.map((x) => x.key), b.map((x) => x.key));
 
   if (!b.length) return "";

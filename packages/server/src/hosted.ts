@@ -68,8 +68,9 @@ const RoleName = z.enum(["admin", "editor", "reviewer"]);
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const page = (title: string, body: string) =>
   `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)} · okcms</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:15vh auto;padding:0 1.5rem;color:#18202e}h1{font:500 1.6rem/1.2 Georgia,serif}
-button{font:inherit;padding:.6rem 1.1rem;border:0;border-radius:6px;background:#2b5fd9;color:#fff;cursor:pointer}form{margin:.5rem 0}.quiet{color:#5d6676}</style>
+<style>:root{color-scheme:light dark;--ink:light-dark(#232322,#e4e5dd);--paper:light-dark(#f1f2ed,#1b1b1a);--accent:light-dark(#3a5254,#b9d3d3)}
+body{font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:15vh auto;padding:0 1.5rem;color:var(--ink);background:var(--paper)}h1{font:700 2rem/1.1 system-ui,sans-serif;letter-spacing:-.02em;text-transform:uppercase}a{color:inherit}
+button{font:600 .8rem/1 ui-monospace,monospace;letter-spacing:.04em;padding:.8rem 1.1rem;border:0;background:var(--accent);color:var(--paper);cursor:pointer}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}form{margin:.5rem 0}.quiet{opacity:.8}</style>
 <h1>${esc(title)}</h1>${body}</html>`;
 
 async function sendMail(env: HostedEnv, mail: Mail) {
@@ -234,6 +235,8 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     const site = c.req.param("site")!;
     const user = await upsertUser(email);
     const existed = await roleOf(site, user.id);
+    // Only admins get here, so the last one can only be demoted by themselves.
+    if (user.id === c.var.user.id && role !== "admin" && (await isOnlyAdmin(site))) return c.json({ error: "A site needs at least one admin" }, 409);
     await db.prepare("INSERT INTO memberships (site_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (site_id, user_id) DO UPDATE SET role = excluded.role").bind(site, user.id, role).run();
     // Anyone can be admin of their own repo, so invites are rate-limited like sign-ins (per address)
     // and per inviter. The email names the inviter by verified email, never by a free-text name.
@@ -252,12 +255,12 @@ export function createHostedApp(env: HostedEnv, opts: HostedOptions = {}) {
     }
     return c.json({ id: user.id, email, role, invited });
   });
+  const isOnlyAdmin = async (site: string) => ((await db.prepare("SELECT COUNT(*) AS n FROM memberships WHERE site_id = ? AND role = 'admin'").bind(site).first<{ n: number }>())?.n ?? 0) <= 1;
   members.delete("/:user", async (c) => {
     const site = c.req.param("site")!;
     const target = c.req.param("user");
     if (target === c.var.user.id) {
-      const admins = await db.prepare("SELECT COUNT(*) AS n FROM memberships WHERE site_id = ? AND role = 'admin'").bind(site).first<{ n: number }>();
-      if ((admins?.n ?? 0) <= 1) return c.json({ error: "A site needs at least one admin" }, 409);
+      if (await isOnlyAdmin(site)) return c.json({ error: "A site needs at least one admin" }, 409);
     }
     await db.prepare("DELETE FROM memberships WHERE site_id = ? AND user_id = ?").bind(site, target).run();
     return c.json({ ok: true });

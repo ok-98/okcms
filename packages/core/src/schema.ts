@@ -155,40 +155,40 @@ function fieldValidator(f: Field): z.ZodType {
     case "image":
     case "file":
     case "reference":
-      v = f.required ? z.string().min(1) : z.string();
+      v = f.required ? z.string("enter a value").min(1, "enter a value") : z.string("must be text");
       break;
     case "url":
-      v = z.string().refine(isUrl, "invalid URL");
+      v = z.string("enter a link").refine(isUrl, "must be a full address (https://…) or start with / or #");
       break;
     case "date":
-      v = z.iso.date();
+      v = z.iso.date("enter a date (YYYY-MM-DD)");
       break;
     case "datetime":
-      v = z.iso.datetime({ offset: true, local: true });
+      v = z.iso.datetime({ offset: true, local: true, error: "enter a date and time" });
       break;
     case "number": {
-      let n = z.number();
-      if (f.min !== undefined) n = n.min(f.min);
-      if (f.max !== undefined) n = n.max(f.max);
+      let n = z.number("enter a number");
+      if (f.min !== undefined) n = n.min(f.min, `must be at least ${f.min}`);
+      if (f.max !== undefined) n = n.max(f.max, `must be at most ${f.max}`);
       v = n;
       break;
     }
     case "boolean":
-      v = z.boolean();
+      v = z.boolean("must be yes or no (true or false)");
       break;
     case "select":
-      v = z.enum(f.options as [string, ...string[]]);
+      v = z.enum(f.options as [string, ...string[]], `choose one of: ${f.options.join(", ")}`);
       break;
     case "multiselect":
-      v = z.array(z.enum(f.options as [string, ...string[]]));
+      v = z.array(z.enum(f.options as [string, ...string[]], `choose only from: ${f.options.join(", ")}`), "make a choice");
       break;
     case "object":
       v = objectValidator(f.fields);
       break;
     case "list": {
-      let a = z.array(fieldValidator(f.of));
-      if (f.min !== undefined) a = a.min(f.min);
-      if (f.max !== undefined) a = a.max(f.max);
+      let a = z.array(fieldValidator(f.of), "must be a list");
+      if (f.min !== undefined) a = a.min(f.min, `add at least ${f.min === 1 ? "1 item" : `${f.min} items`}`);
+      if (f.max !== undefined) a = a.max(f.max, `no more than ${f.max === 1 ? "1 item" : `${f.max} items`}`);
       v = a;
       break;
     }

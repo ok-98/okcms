@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ApiError, api, BASE, type MediaItem } from "./api.ts";
+import { api, BASE, type MediaItem } from "./api.ts";
 
 /**
  * Files for git libraries wait here until the entry is saved: they are committed together with it.
@@ -44,14 +44,17 @@ async function upload(library: string, file: File, now = false): Promise<string>
     staged.set(t.url, { path: t.path, file, preview: URL.createObjectURL(file) });
     return t.url;
   }
+  const unreachable = (what: string) => () => {
+    throw new Error(`Could not reach ${what}. Check your connection and its CORS settings.`);
+  };
   if (t.kind === "put") {
-    const res = await fetch(t.url, { method: "PUT", headers: t.headers, body: file });
+    const res = await fetch(t.url, { method: "PUT", headers: t.headers, body: file }).catch(unreachable("the storage"));
     if (!res.ok) throw new Error(`The storage refused the upload (${res.status}). Check the bucket's CORS settings.`);
     return t.publicUrl;
   }
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(t.url, { method: "POST", headers: { authorization: `Bearer ${t.token}` }, body: form });
+  const res = await fetch(t.url, { method: "POST", headers: { authorization: `Bearer ${t.token}` }, body: form }).catch(unreachable("the upload endpoint"));
   const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
   if (!res.ok || !body.url) throw new Error(body.error ?? `The upload endpoint answered ${res.status}.`);
   return body.url;
@@ -63,7 +66,7 @@ const previewUrl = (library: string, url: string) =>
 
 const isImage = (url: string) => /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(url);
 
-export function MediaInput({ id, library, image, value, disabled, onChange }: { id: string; library: string; image: boolean; value: unknown; disabled?: boolean; onChange(v: string | undefined): void }) {
+export function MediaInput({ group, library, image, value, disabled, onChange }: { group: React.HTMLAttributes<HTMLDivElement>; library: string; image: boolean; value: unknown; disabled?: boolean; onChange(v: string | undefined): void }) {
   const url = typeof value === "string" ? value : "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -76,7 +79,7 @@ export function MediaInput({ id, library, image, value, disabled, onChange }: { 
     try {
       onChange(await upload(library, file));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : (e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -85,7 +88,8 @@ export function MediaInput({ id, library, image, value, disabled, onChange }: { 
   const drop = useDrop(disabled || busy ? undefined : (files) => void pick(files[0]));
 
   return (
-    <div className={`media${drop.over ? " is-over" : ""}`} id={id} {...drop.props}>
+    <div className={`media${drop.over ? " is-over" : ""}`} {...group} {...drop.props}>
+      {!url && disabled && <span className="quiet">Empty</span>}
       {url && (
         <div className="media-current">
           {image && isImage(url) ? <img src={previewUrl(library, url)} alt="" /> : null}
@@ -97,7 +101,7 @@ export function MediaInput({ id, library, image, value, disabled, onChange }: { 
         <div className="media-actions">
           <label className={`button${busy ? " is-busy" : ""}`}>
             {busy ? "Uploading…" : url ? "Replace" : "Upload"}
-            <input type="file" hidden disabled={busy} accept={image ? "image/*" : undefined} onChange={(e) => void pick(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+            <input type="file" className="visually-hidden" disabled={busy} accept={image ? "image/*" : undefined} onChange={(e) => void pick(e.target.files?.[0]).then(() => (e.target.value = ""))} />
           </label>
           <button type="button" onClick={() => setBrowsing(!browsing)} aria-expanded={browsing}>
             Choose existing
@@ -109,7 +113,11 @@ export function MediaInput({ id, library, image, value, disabled, onChange }: { 
           )}
         </div>
       )}
-      {error && <p className="field-error">{error}</p>}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
       {browsing && (
         <Library
           library={library}
@@ -152,26 +160,28 @@ function useDrop(onFiles?: (files: File[]) => void) {
 /** Media page: all files of one library, upload by drop or picker, delete. */
 export function MediaPage({ name, readOnly }: { name: string; readOnly: boolean }) {
   const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<{ busy?: string; error?: string }>({});
+  const [status, setStatus] = useState<{ busy?: string; error?: string; done?: string }>({});
 
   const add = async (files: File[]) => {
+    if (!files.length) return;
+    const failed: string[] = [];
     for (const [i, file] of files.entries()) {
-      setStatus({ busy: files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : `Uploading ${file.name}…` });
+      setStatus({ busy: files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : "Uploading…" });
       try {
         await upload(name, file, true);
       } catch (e) {
-        setStatus({ error: `${file.name}: ${(e as Error).message}` });
-        setGeneration((g) => g + 1);
-        return;
+        failed.push(`${file.name}: ${(e as Error).message}`);
       }
     }
-    setStatus({});
+    const ok = files.length - failed.length;
+    setStatus({ error: failed.join("\n") || undefined, done: ok ? `Uploaded ${ok === 1 ? "1 file" : `${ok} files`}.` : undefined });
     setGeneration((g) => g + 1);
   };
   const remove = async (item: MediaItem) => {
     if (!confirm(`Delete ${item.key}? Entries that use this file will show a broken link.`)) return;
     try {
       await api.deleteMedia(name, item.key);
+      setStatus({ done: `Deleted ${item.key}.` });
       setGeneration((g) => g + 1);
     } catch (e) {
       setStatus({ error: (e as Error).message });
@@ -182,16 +192,25 @@ export function MediaPage({ name, readOnly }: { name: string; readOnly: boolean 
   return (
     <div className={`page media-page${drop.over ? " is-over" : ""}`} {...drop.props}>
       <header className="page-head">
-        <h1 className="page-title">{name}</h1>
+        <h1 className="page-title">Media: {name}</h1>
         {!readOnly && (
           <label className={`button primary${status.busy ? " is-busy" : ""}`}>
             {status.busy ?? "Upload files"}
-            <input type="file" multiple hidden disabled={!!status.busy} onChange={(e) => void add([...(e.target.files ?? [])]).then(() => (e.target.value = ""))} />
+            <input type="file" className="visually-hidden" multiple disabled={!!status.busy} onChange={(e) => void add([...(e.target.files ?? [])]).then(() => (e.target.value = ""))} />
           </label>
         )}
       </header>
-      {!readOnly && <p className="quiet">Drop files anywhere on this page to upload them.</p>}
-      {status.error && <p className="field-error">{status.error}</p>}
+      {!readOnly && <p className="lede">Drop files anywhere on this page to upload them.</p>}
+      {status.error && (
+        <div className="notice notice-error" role="alert">
+          <span>{status.error}</span>
+        </div>
+      )}
+      {status.done && (
+        <div className="notice notice-saved" role="status">
+          {status.done}
+        </div>
+      )}
       <Library key={generation} library={name} image={false} onDelete={readOnly ? undefined : remove} />
     </div>
   );
@@ -201,22 +220,37 @@ function Library({ library, image, onPick, onDelete }: { library: string; image:
   const [items, setItems] = useState<MediaItem[]>();
   const [cursor, setCursor] = useState<string>();
   const [error, setError] = useState<string>();
-  const load = (c?: string) =>
-    api.media(library, c).then(
-      (r) => {
-        setItems((prev) => [...(c ? (prev ?? []) : []), ...r.items]);
-        setCursor(r.cursor);
-      },
-      (e: Error) => setError(e.message),
-    );
+  const [loading, setLoading] = useState(true);
+  const load = (c?: string) => {
+    setLoading(true);
+    setError(undefined);
+    return api
+      .media(library, c)
+      .then(
+        (r) => {
+          setItems((prev) => [...(c ? (prev ?? []) : []), ...r.items]);
+          setCursor(r.cursor);
+        },
+        (e: Error) => setError(e.message),
+      )
+      .finally(() => setLoading(false));
+  };
   useEffect(() => void load(), []);
 
-  if (error) return <p className="field-error">{error}</p>;
-  if (!items) return <p className="quiet">Loading files…</p>;
+  const retry = error && (
+    <p className="field-error" role="alert">
+      {error}{" "}
+      <button type="button" className="link" onClick={() => void load(cursor)}>
+        Try again
+      </button>
+    </p>
+  );
+  if (!items) return retry || <p className="quiet">Loading files…</p>;
   const shown = image ? items.filter((i) => isImage(i.url)) : items;
-  if (!shown.length) return <p className="quiet">No files in this library yet.</p>;
   return (
     <div className="media-library">
+      {/* With a cursor there is more to load: images may only come on a later page. */}
+      {!shown.length && <p className="quiet">{cursor ? "No images among the files loaded so far." : image ? "No images in this library yet." : "No files in this library yet."}</p>}
       <ul>
         {shown.map((i) => {
           const thumb = (
@@ -245,7 +279,12 @@ function Library({ library, image, onPick, onDelete }: { library: string; image:
           );
         })}
       </ul>
-      {cursor && <button type="button" onClick={() => void load(cursor)}>Show more</button>}
+      {retry}
+      {cursor && !error && (
+        <button type="button" disabled={loading} onClick={() => void load(cursor)}>
+          {loading ? "Loading…" : "Show more"}
+        </button>
+      )}
     </div>
   );
 }

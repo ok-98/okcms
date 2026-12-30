@@ -287,6 +287,13 @@ describe("setup and roles", () => {
     const me = await (await dev.send("GET", "/api/me")).json();
     expect((await dev.send("DELETE", `/api/sites/site/members/${me.user.id}`)).status).toBe(409);
   });
+
+  test("the last admin cannot demote themselves", async () => {
+    const dev = await setupSite();
+    const me = await (await dev.send("GET", "/api/me")).json();
+    expect((await dev.send("POST", "/api/sites/site/members", { email: me.user.email, role: "editor" })).status).toBe(409);
+    expect((await dev.send("GET", "/api/sites/site/members")).status).toBe(200);
+  });
 });
 
 describe("sign-in", () => {

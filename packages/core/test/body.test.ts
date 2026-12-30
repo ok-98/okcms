@@ -72,4 +72,10 @@ describe("mergeBody", () => {
   test("invalid MDX throws instead of corrupting content", () => {
     expect(() => mergeBody("ok\n", "<Broken\n", { mdx: true })).toThrow();
   });
+
+  test("a body that does not parse is kept as it is, and can be repaired", () => {
+    expect(mergeBody("<Broken\n", "<Broken\n", { mdx: true })).toBe("<Broken\n");
+    expect(mergeBody("<Broken\n", "<Fixed />\n", { mdx: true })).toBe("<Fixed />\n");
+    expect(() => mergeBody("<Broken\n", "<Still broken\n", { mdx: true })).toThrow();
+  });
 });

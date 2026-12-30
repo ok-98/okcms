@@ -1,9 +1,9 @@
 import { entryPath, type Field, type FieldType } from "@okcms/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api, type Issue } from "./api.ts";
 import { slugify } from "./EntryList.tsx";
 import { humanize, languageName } from "./i18n.ts";
-import { go, href } from "./router.ts";
+import { go, href, useUnsavedGuard } from "./router.ts";
 
 // The builder edits schema.json as plain JSON (no defaults filled in), so unknown keys and key
 // order survive and the server writes a minimal diff.
@@ -23,7 +23,7 @@ const TYPES: [FieldType, string][] = [
   ["multiselect", "Several choices"],
   ["image", "Image"],
   ["file", "File"],
-  ["reference", "Entry from another collection"],
+  ["reference", "Linked entry"],
   ["object", "Group of fields"],
   ["list", "List"],
   ["custom", "Custom widget"],
@@ -33,29 +33,62 @@ const TYPE_KEYS = ["options", "library", "collection", "fields", "of", "min", "m
 const STARTER: Raw = { version: 1, locales: { default: "en", available: ["en"] }, collections: {} };
 
 const pathKey = (p: Issue["path"]) => (Array.isArray(p) ? p.join("/") : p);
+const isKey = (s: string) => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(s) && s !== "_okcms";
 
 export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSaved(): void }) {
   const [raw, setRaw] = useState<Raw>();
   const [sha, setSha] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [message, setMessage] = useState<{ kind: "saved" | "error"; text: string }>();
+  const [message, setMessage] = useState<{ kind: "saved" | "error" | "conflict"; text: string }>();
   const [loadError, setLoadError] = useState<string>();
   const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  /** Bumped on every load, to remount inputs that keep their own text (JSON, keys, choices). */
+  const [generation, setGeneration] = useState(0);
+  const page = useRef<HTMLDivElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
 
-  const load = () =>
-    api.rawSchema().then(
+  const load = () => {
+    setLoadError(undefined);
+    return api.rawSchema().then(
       (r) => {
         setRaw(r.schema ?? structuredClone(STARTER));
         setSha(r.sha);
-        setDirty(!r.schema);
+        setDirty(false);
         setIssues([]);
+        setMessage(undefined);
+        setGeneration((g) => g + 1);
       },
       (e: ApiError) => setLoadError(e.body.issues?.[0]?.message ?? e.message),
     );
+  };
   useEffect(() => void load(), []);
 
-  if (loadError) return <p className="page field-error">{loadError}</p>;
+  // Going from one collection to another keeps the edits.
+  useUnsavedGuard((next) => dirty && next?.view !== "schema");
+  useEffect(() => {
+    if (message && message.kind !== "saved") notice.current?.scrollIntoView({ block: "nearest" });
+  }, [message]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+      e.preventDefault();
+      if (raw && (dirty || sha === null)) void save();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  if (loadError)
+    return (
+      <div className="page">
+        <div className="notice notice-error" role="alert">
+          <span>{loadError}</span>
+          <button onClick={() => void load()}>Try again</button>
+        </div>
+      </div>
+    );
   if (!raw) return <p className="page quiet">Loading…</p>;
 
   const update = (fn: (draft: Raw) => void) => {
@@ -66,47 +99,62 @@ export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSave
     setMessage(undefined);
   };
 
-  const save = async () => {
+  async function save() {
+    if (saving) return;
+    const invalid = page.current?.querySelector<HTMLElement>(".invalid");
+    if (invalid) {
+      setMessage({ kind: "error", text: "Not saved: the highlighted box holds a value that can't be used yet." });
+      return invalid.focus();
+    }
+    setSaving(true);
     try {
       const { changed } = await api.saveSchema(raw, sha);
-      setMessage({ kind: "saved", text: changed.length ? "Saved .okcms/schema.json." : "Nothing changed." });
       setIssues([]);
       setDirty(false);
+      setMessage({ kind: "saved", text: changed.length ? "Saved" : "No changes to save" });
       setSha((await api.rawSchema()).sha);
       onSaved();
     } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
-      if (e.status === 422 && e.body.issues) {
+      if (e instanceof ApiError && e.status === 422 && e.body.issues) {
         setIssues(e.body.issues);
         setMessage({ kind: "error", text: `The content model was not saved: ${e.body.issues.length === 1 ? "1 problem" : `${e.body.issues.length} problems`} to fix.` });
-      } else if (e.status === 409) setMessage({ kind: "error", text: "schema.json was changed outside okcms. Reload to get the new version (your changes here are discarded)." });
-      else setMessage({ kind: "error", text: e.message });
+      } else if (e instanceof ApiError && e.status === 409) setMessage({ kind: "conflict", text: "Not saved: schema.json was changed outside okcms. Loading the new version discards your changes here." });
+      else setMessage({ kind: "error", text: (e as Error).message });
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
-  const issuesAt = (...prefix: string[]) => issues.filter((i) => pathKey(i.path).startsWith(prefix.join("/")));
+  const issuesAt = (...prefix: string[]) => issues.filter((i) => `${pathKey(i.path)}/`.startsWith(`${prefix.join("/")}/`));
   const collections: Raw = raw.collections ?? {};
   const names = Object.keys(collections);
   const current = selected && selected in collections ? selected : undefined;
   const locales: { default: string; available: string[] } = raw.locales ?? { default: "en", available: ["en"] };
 
   return (
-    <div className="page builder">
-      <header className="page-head">
+    <div className="page builder" ref={page} key={generation}>
+      <header className="page-head builder-head">
         <h1 className="page-title">Content model</h1>
         <div className="save-area">
-          <span className="save-state">{dirty ? "Unsaved changes" : ""}</span>
-          {message?.kind === "error" && message.text.includes("Reload") && <button onClick={load}>Reload</button>}
-          <button className="primary" disabled={!dirty} onClick={save}>
-            Save content model
+          <span className="save-state" role="status">
+            {saving ? "Saving…" : dirty ? "Unsaved changes" : message?.kind === "saved" ? message.text : sha === null ? "Not saved yet" : ""}
+          </span>
+          {dirty && (
+            <button className="link" disabled={saving} onClick={() => confirm("Discard your unsaved changes to the content model?") && void load()}>
+              Discard
+            </button>
+          )}
+          <button className="primary" disabled={(!dirty && sha !== null) || saving} onClick={save} title="Save (Ctrl+S)">
+            Save
           </button>
         </div>
       </header>
       <p className="lede">Which kinds of content the site has, which fields they use, and which languages they are written in. Saved to .okcms/schema.json in the repository.</p>
 
-      {message && (
-        <div className={`notice notice-${message.kind}`} role={message.kind === "saved" ? "status" : "alert"}>
-          {message.text}
+      {message && message.kind !== "saved" && (
+        <div className={`notice notice-${message.kind}`} role="alert" ref={notice}>
+          <span>{message.text}</span>
+          {message.kind === "conflict" && <button onClick={() => void load()}>Load the new version</button>}
           {issues.length > 0 && (
             <ul>
               {issues.map((i, n) => (
@@ -129,7 +177,7 @@ export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSave
         <nav className="builder-list" aria-label="Collections">
           <h2>Collections</h2>
           {names.map((n) => (
-            <a key={n} href={href("schema", n)} aria-current={n === current ? "page" : undefined} className={issuesAt("collections", n).length ? "has-issue" : undefined}>
+            <a key={n} href={href("schema", n)} onClick={() => setAdding(false)} aria-current={n === current && !adding ? "page" : undefined} className={issuesAt("collections", n).length ? "has-issue" : undefined}>
               {collections[n].label ?? n}
               <small>{collections[n].kind === "singleton" ? "single entry" : "many entries"}</small>
             </a>
@@ -157,8 +205,19 @@ export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSave
               raw={raw}
               issuesAt={(...p) => issuesAt("collections", current, ...p)}
               onChange={(fn) => update((d) => fn(d.collections[current]))}
+              taken={names}
               onRename={(to) => {
-                update((d) => void (d.collections = Object.fromEntries(Object.entries(d.collections).map(([k, v]) => [k === current ? to : k, v]))));
+                update((d) => {
+                  d.collections = Object.fromEntries(Object.entries(d.collections).map(([k, v]) => [k === current ? to : k, v]));
+                  // References point at the key: they move with it.
+                  const follow = (f: Raw) => {
+                    if (!f || typeof f !== "object") return;
+                    if (f.type === "reference" && f.collection === current) f.collection = to;
+                    if (f.type === "object") Object.values((f.fields ?? {}) as Raw).forEach(follow);
+                    if (f.type === "list") follow(f.of);
+                  };
+                  for (const c of Object.values(d.collections as Raw)) Object.values((c.fields ?? {}) as Raw).forEach(follow);
+                });
                 go("schema", to);
               }}
               onDelete={() => {
@@ -241,7 +300,7 @@ function NewCollection({ taken, multilingual, onCreate, onCancel }: { taken: Set
   const [kind, setKind] = useState<"folder" | "singleton">("folder");
   const [format, setFormat] = useState<"md" | "mdx" | "json">("mdx");
   const name = slugify(label).replace(/-/g, "_");
-  const valid = /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name) && !taken.has(name);
+  const valid = isKey(name) && !taken.has(name);
 
   const create = (e: React.FormEvent) => {
     e.preventDefault();
@@ -264,7 +323,11 @@ function NewCollection({ taken, multilingual, onCreate, onCancel }: { taken: Set
       <label>
         Name
         <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Blog posts, Pages, Team members…" />
-        {taken.has(name) && <small className="field-error">A collection with this name already exists.</small>}
+        {taken.has(name) ? (
+          <small className="field-error">A collection with this name already exists.</small>
+        ) : label.trim() && !valid ? (
+          <small className="field-error">Start the name with a letter from A to Z. You can change what editors see afterwards.</small>
+        ) : null}
       </label>
       <fieldset>
         <legend>Entries</legend>
@@ -299,13 +362,14 @@ interface CollectionProps {
   name: string;
   c: Raw;
   raw: Raw;
+  taken: string[];
   issuesAt(...path: string[]): Issue[];
   onChange(fn: (c: Raw) => void): void;
   onRename(to: string): void;
   onDelete(): void;
 }
 
-function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete }: CollectionProps) {
+function CollectionEditor({ name, c, raw, taken, issuesAt, onChange, onRename, onDelete }: CollectionProps) {
   const fields: Raw = c.fields ?? {};
   const keys = Object.keys(fields);
   const [newKey, setNewKey] = useState("");
@@ -326,11 +390,11 @@ function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete
       <div className="grid-2">
         <label>
           Name shown to editors
-          <input value={c.label ?? ""} onChange={(e) => set("label", e.target.value)} placeholder={name} />
+          <input className="input-text" value={c.label ?? ""} onChange={(e) => set("label", e.target.value)} placeholder={name} />
         </label>
         <label>
           Key
-          <input defaultValue={name} onBlur={(e) => e.target.value !== name && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(e.target.value) && onRename(e.target.value)} />
+          <KeyInput value={name} taken={taken} onRename={onRename} />
           <small className="quiet">Used in URLs and code. Changing it does not move files.</small>
         </label>
         <label>
@@ -351,7 +415,7 @@ function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete
             Translations stored as
             <select value={c.i18n ?? "none"} onChange={(e) => set("i18n", e.target.value)}>
               <option value="folder">One folder per language (en/post.mdx)</option>
-              <option value="suffix">Language in file name (post.en.mdx)</option>
+              <option value="suffix">Language in file name (post.de.mdx)</option>
               {c.format === "json" && <option value="inline">All languages in one file</option>}
               <option value="none">Not translated</option>
             </select>
@@ -372,6 +436,9 @@ function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete
             fieldKey={k}
             f={fields[k]}
             raw={raw}
+            taken={keys}
+            first={i === 0}
+            last={i === keys.length - 1}
             translatable={locales.length > 1 && (c.i18n ?? "none") !== "none"}
             issues={issuesAt("fields", k)}
             onChange={(f) => setFields((es) => es.map(([kk, v]) => [kk, kk === k ? f : v]))}
@@ -393,14 +460,15 @@ function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete
         onSubmit={(e) => {
           e.preventDefault();
           const key = newKey.trim();
-          if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) || key in fields || key === "_okcms") return;
+          if (!isKey(key) || keys.includes(key)) return;
           setFields((es) => [...es, [key, { type: "string" }]]);
           setNewKey("");
         }}
       >
         <input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="Field key, e.g. author" aria-label="New field key" />
-        <button disabled={!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(newKey.trim()) || newKey.trim() in fields}>Add field</button>
+        <button disabled={!isKey(newKey.trim()) || keys.includes(newKey.trim())}>Add field</button>
       </form>
+      {newKey.trim() && <KeyProblem value={newKey.trim()} taken={keys} />}
 
       <p className="danger-zone">
         <button className="link danger" onClick={onDelete}>
@@ -411,10 +479,45 @@ function CollectionEditor({ name, c, raw, issuesAt, onChange, onRename, onDelete
   );
 }
 
+/** Why a key can't be used, or nothing. */
+function KeyProblem({ value, taken }: { value: string; taken: string[] }) {
+  const text = !isKey(value) ? "Use letters A to Z, digits, _ or -, starting with a letter or _." : taken.includes(value) ? `“${value}” is already used.` : undefined;
+  return text && <small className="field-error">{text}</small>;
+}
+
+/** Renames on blur or Enter, and only to a key that is valid and free. */
+function KeyInput({ value, taken, onRename }: { value: string; taken: string[]; onRename(to: string): void }) {
+  const [text, setText] = useState(value);
+  const others = taken.filter((k) => k !== value);
+  const ok = isKey(text) && !others.includes(text);
+  const commit = () => ok && text !== value && onRename(text);
+  return (
+    <>
+      <input
+        value={text}
+        className={ok ? undefined : "invalid"}
+        aria-invalid={!ok}
+        spellCheck={false}
+        onChange={(e) => setText(e.target.value.trim())}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          // Ctrl+S too: the page's own handler runs after this one and saves the rename.
+          if (e.key === "Enter" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s")) commit();
+          if (e.key === "Escape") setText(value);
+        }}
+      />
+      {!ok && <KeyProblem value={text} taken={others} />}
+    </>
+  );
+}
+
 interface FieldRowProps {
   fieldKey: string;
   f: Raw;
   raw: Raw;
+  taken: string[];
+  first: boolean;
+  last: boolean;
   translatable: boolean;
   issues: Issue[];
   onChange(f: Raw): void;
@@ -423,7 +526,7 @@ interface FieldRowProps {
   onDelete(): void;
 }
 
-function FieldRow({ fieldKey, f, raw, translatable, issues, onChange, onRename, onMove, onDelete }: FieldRowProps) {
+function FieldRow({ fieldKey, f, raw, taken, first, last, translatable, issues, onChange, onRename, onMove, onDelete }: FieldRowProps) {
   const [open, setOpen] = useState(false);
   const set = (k: string, v: unknown) => {
     const next = { ...f };
@@ -463,10 +566,10 @@ function FieldRow({ fieldKey, f, raw, translatable, issues, onChange, onRename, 
           </label>
         )}
         <span className="row-tools">
-          <button type="button" className="icon" onClick={() => onMove(-1)} aria-label={`Move ${fieldKey} up`} title="Move up">
+          <button type="button" className="icon" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${fieldKey} up`} title="Move up">
             ↑
           </button>
-          <button type="button" className="icon" onClick={() => onMove(1)} aria-label={`Move ${fieldKey} down`} title="Move down">
+          <button type="button" className="icon" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${fieldKey} down`} title="Move down">
             ↓
           </button>
           <button type="button" className="icon" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`More settings for ${fieldKey}`} title="More settings">
@@ -475,18 +578,18 @@ function FieldRow({ fieldKey, f, raw, translatable, issues, onChange, onRename, 
         </span>
       </div>
 
-      <TypeOptions f={f} raw={raw} set={set} />
+      <TypeOptions key={f.type} f={f} raw={raw} set={set} />
 
       {open && (
         <div className="field-row-more">
           <label>
             Key
-            <input defaultValue={fieldKey} onBlur={(e) => e.target.value !== fieldKey && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(e.target.value) && onRename(e.target.value)} />
+            <KeyInput value={fieldKey} taken={taken} onRename={onRename} />
             <small className="quiet">Name in the file. Renaming does not change existing files.</small>
           </label>
           <label>
             Help text
-            <input value={f.help ?? ""} onChange={(e) => set("help", e.target.value)} placeholder="Shown under the field" />
+            <input className="input-text" value={f.help ?? ""} onChange={(e) => set("help", e.target.value)} placeholder="Shown under the field" />
           </label>
           <label className="checkline">
             <input type="checkbox" checked={!!f.hidden} onChange={(e) => set("hidden", e.target.checked)} /> Hidden from editors
@@ -534,8 +637,10 @@ function TypeOptions({ f, raw, set }: { f: Raw; raw: Raw; set(k: string, v: unkn
         <label className="type-options">
           Collection
           <select value={f.collection} onChange={(e) => set("collection", e.target.value)}>
-            {Object.keys(raw.collections ?? {}).map((c) => (
-              <option key={c}>{c}</option>
+            {Object.entries((raw.collections ?? {}) as Raw).map(([k, c]) => (
+              <option key={k} value={k}>
+                {c.label ?? k}
+              </option>
             ))}
           </select>
         </label>

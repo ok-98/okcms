@@ -59,14 +59,26 @@ export class ApiError extends Error {
   status: number;
   body: { error?: string; issues?: Issue[]; paths?: string[] };
   constructor(status: number, body: ApiError["body"]) {
-    super(body.error ?? `HTTP ${status}`);
+    super(errorText(status, body.error));
     this.status = status;
     this.body = body;
   }
 }
 
+/** Readable text for answers that carry none of their own. `status` 0: no answer at all. */
+function errorText(status: number, error?: string) {
+  if (status === 0) return "Could not reach okcms. Check your connection, and that the server is still running, then try again.";
+  if (status === 401) return "You are signed out. Sign in again in another tab, then come back and retry.";
+  if (status === 413) return "This is too large to send at once. Try smaller files.";
+  if (status >= 500) return `Something went wrong on the server (${status}). Try again in a moment.`;
+  return error ?? `The server answered ${status}.`;
+}
+
+/** Every failure, a dropped connection included, is an ApiError with a message that can be shown. */
 async function call<T>(path: string, init?: RequestInit, root = BASE): Promise<T> {
-  const res = await fetch(root + path, { ...init, headers: { "content-type": "application/json" } });
+  const res = await fetch(root + path, { ...init, headers: { "content-type": "application/json" } }).catch(() => {
+    throw new ApiError(0, {});
+  });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
@@ -93,7 +105,9 @@ export const api = {
 export const account = {
   /** null: signed out; "local": okcms dev, no accounts. */
   me: async (): Promise<Me | null | "local"> => {
-    const res = await fetch("/api/me");
+    const res = await fetch("/api/me").catch(() => {
+      throw new ApiError(0, {});
+    });
     if (res.status === 404) return "local";
     if (res.status === 401) return null;
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => ({})));

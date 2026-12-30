@@ -10,7 +10,12 @@ export function Root() {
   const [error, setError] = useState<string>();
   useEffect(() => void account.me().then(setMe, (e: Error) => setError(e.message)), []);
 
-  if (error) return <Empty title="okcms could not load">{error}</Empty>;
+  if (error)
+    return (
+      <Empty title="okcms could not load" action={<button className="primary" onClick={() => location.reload()}>Try again</button>}>
+        {error}
+      </Empty>
+    );
   if (me === "loading") return null;
   if (me === "local") return <App />;
   if (me === null) return <SignIn />;
@@ -41,25 +46,30 @@ export function Root() {
 function SignIn() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(undefined);
     try {
       await account.login(email);
       setSent(true);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 422 ? "Enter a valid email address." : (err as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <div className="signin">
+    <main className="signin">
       <p className="wordmark">okcms</p>
       {sent ? (
         <>
           <h1 className="page-title">Check your email</h1>
-          <p className="lede">
-            If {email} has access to a site, a sign-in link is on its way. The link works once, for 15 minutes.
+          <p className="lede" role="status">
+            If <b>{email}</b> has access to a site, a sign-in link is on its way. The link works once, for 15 minutes. Nothing there? Look in the spam folder.
           </p>
           <button onClick={() => setSent(false)}>Use another address</button>
         </>
@@ -69,15 +79,15 @@ function SignIn() {
           <p className="lede">We email you a link. No password needed.</p>
           <label className="field-label" htmlFor="email">Email</label>
           <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          {error && <p className="field-error">{error}</p>}
-          <button className="primary" type="submit">Email me a sign-in link</button>
+          {error && <p className="field-error" role="alert">{error}</p>}
+          <button className="primary" type="submit" disabled={busy}>{busy ? "Sending…" : "Email me a sign-in link"}</button>
           <a className="button" href="/github/login">Sign in with GitHub</a>
           <p className="quiet signin-dev">
             Setting up a site? <a href="/github/install">Connect a GitHub repository</a>
           </p>
         </form>
       )}
-    </div>
+    </main>
   );
 }
 
@@ -91,25 +101,37 @@ export function Members({ me }: { me: Me }) {
   const [members, setMembers] = useState<Member[]>();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("editor");
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error?: boolean; text: string }>();
   const load = () => account.members().then(setMembers, (e: Error) => setMessage({ error: true, text: e.message }));
   useEffect(() => void load(), []);
 
-  const invite = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Adds a person, or changes the role of someone who is already here. */
+  const give = async (email: string, role: Role) => {
+    setBusy(true);
+    setMessage(undefined);
     try {
       const res = await account.invite(email, role);
-      setMessage({ text: res.invited ? `Invited ${res.email}. They got an email with a sign-in link.` : `${res.email} is now ${res.role}.` });
-      setEmail("");
-      void load();
+      setMessage({ text: res.invited ? `Invited ${res.email}. They got an email with a sign-in link.` : `${res.email} is now ${res.role === "reviewer" ? "a" : "an"} ${res.role}.` });
+      await load();
+      return true;
     } catch (err) {
       setMessage({ error: true, text: err instanceof ApiError && err.status === 422 ? "Enter a valid email address." : (err as Error).message });
+    } finally {
+      setBusy(false);
     }
   };
+  const invite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await give(email, role)) setEmail("");
+  };
   const remove = async (m: Member) => {
-    if (!confirm(`Remove ${m.email} from this site?`)) return;
+    const self = m.id === me.user.id;
+    if (!confirm(self ? "Leave this site? You will lose access to it, and another admin has to invite you back." : `Remove ${m.email} from this site?`)) return;
     try {
       await account.remove(m.id);
+      if (self) return location.reload();
+      setMessage({ text: `Removed ${m.email}.` });
       void load();
     } catch (err) {
       setMessage({ error: true, text: (err as Error).message });
@@ -127,15 +149,28 @@ export function Members({ me }: { me: Me }) {
             <option key={r} value={r}>{ROLES[r]}</option>
           ))}
         </select>
-        <button className="primary" type="submit">Invite</button>
+        <button className="primary" type="submit" disabled={busy}>Invite</button>
       </form>
-      {message && <p className={message.error ? "field-error" : "quiet"} role="status">{message.text}</p>}
+      {message && (
+        <div className={`notice notice-${message.error ? "error" : "saved"}`} role={message.error ? "alert" : "status"}>
+          <span>{message.text}</span>
+        </div>
+      )}
+      {!members && !message && <p className="quiet">Loading…</p>}
       <ul className="members">
         {members?.map((m) => (
           <li key={m.id}>
             <span>{m.name ? `${m.name} · ${m.email}` : m.email}{m.id === me.user.id && " (you)"}</span>
-            <span className="quiet">{ROLES[m.role].split(":")[0]}</span>
-            <button onClick={() => remove(m)}>Remove</button>
+            {m.id === me.user.id ? (
+              <span className="quiet">{ROLES[m.role].split(":")[0]}</span>
+            ) : (
+              <select aria-label={`Role of ${m.email}`} value={m.role} disabled={busy} onChange={(e) => void give(m.email, e.target.value as Role)}>
+                {(Object.keys(ROLES) as Role[]).map((r) => (
+                  <option key={r} value={r}>{ROLES[r].split(":")[0]}</option>
+                ))}
+              </select>
+            )}
+            <button className="link danger" aria-label={m.id === me.user.id ? "Leave this site" : `Remove ${m.email}`} onClick={() => remove(m)}>{m.id === me.user.id ? "Leave" : "Remove"}</button>
           </li>
         ))}
       </ul>
