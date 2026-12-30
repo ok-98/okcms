@@ -27,6 +27,8 @@ export interface Site {
   author?: { name: string; email: string };
   /** Resolves "env:NAME" secrets of media libraries. */
   secret?(name: string): string | undefined;
+  /** Replaces the schema's `siteUrl` for the live preview (`okcms dev --site-url`). */
+  siteUrl?: string;
 }
 
 export interface AppOptions {
@@ -69,7 +71,11 @@ export function createApp(opts: AppOptions) {
     await next();
   });
 
-  api.get("/schema", async (c) => c.json(await c.var.site.content.schema()));
+  api.get("/schema", async (c) => {
+    const { content, siteUrl } = c.var.site;
+    const schema = await content.schema();
+    return c.json(siteUrl ? { ...schema, siteUrl } : schema);
+  });
 
   api.get("/schema/raw", async (c) => c.json(await c.var.site.content.rawSchema()));
 

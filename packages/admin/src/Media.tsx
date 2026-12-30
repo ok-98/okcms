@@ -61,7 +61,7 @@ async function upload(library: string, file: File, now = false): Promise<string>
 }
 
 /** Where the admin can show a file: staged → local copy, absolute URLs as they are, repo files through okcms. */
-const previewUrl = (library: string, url: string) =>
+export const previewUrl = (library: string, url: string) =>
   staged.get(url)?.preview ?? (/^https?:\/\//.test(url) ? url : `${BASE}/media/${encodeURIComponent(library)}/file?url=${encodeURIComponent(url)}`);
 
 const isImage = (url: string) => /\.(jpe?g|png|gif|webp|avif|svg)$/i.test(url);

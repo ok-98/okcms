@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSiteUrl, PLACEHOLDER } from "./preview.ts";
 
 /** Key reserved for okcms metadata inside entry files (translation hashes etc.). */
 export const META_KEY = "_okcms";
@@ -38,6 +39,8 @@ export interface Collection {
   path: string;
   format: Format;
   i18n: I18nLayout;
+  /** Path of an entry's page on the site, for the live preview: one for all languages, or one per language. */
+  page?: string | Record<string, string>;
   fields: Record<string, Field>;
 }
 
@@ -48,6 +51,8 @@ export interface Locales {
 
 export interface Schema {
   version: 1;
+  /** Address of the published site, for the live preview. */
+  siteUrl?: string;
   locales: Locales;
   media: Record<string, { adapter: "git" | "s3" | "http"; [option: string]: unknown }>;
   plugins: string[];
@@ -92,12 +97,14 @@ const CollectionDef = z.strictObject({
   path: z.string().min(1).refine((p) => !p.startsWith("/") && !p.split("/").includes(".."), "must be a relative path inside the repo"),
   format: z.enum(["md", "mdx", "json"]),
   i18n: z.enum(["folder", "suffix", "inline", "none"]).default("none"),
+  page: z.union([z.string(), z.record(z.string(), z.string())]).optional(),
   fields: fieldMap(),
 });
 
 const SchemaDef = z.strictObject({
   $schema: z.string().optional(),
   version: z.literal(1),
+  siteUrl: z.string().refine(isSiteUrl, "must be the site's https:// address (http:// only for localhost)").optional(),
   locales: z.strictObject({ default: z.string(), available: z.array(z.string()).min(1) }).default({ default: "en", available: ["en"] }),
   media: z.record(name, z.looseObject({ adapter: z.enum(["git", "s3", "http"]) })).default({}),
   plugins: z.array(z.string()).default([]),
@@ -116,6 +123,17 @@ export function parseSchema(input: unknown): Schema {
       const at = (...p: (string | number)[]) => ["collections", cName, ...p];
       if (c.i18n === "inline" && c.format !== "json") issue(at("i18n"), "inline layout needs format json");
       if (META_KEY in c.fields) issue(at("fields", META_KEY), `${META_KEY} is reserved`);
+
+      for (const [locale, path] of typeof c.page === "string" ? [["", c.page]] : Object.entries(c.page ?? {})) {
+        const here = locale ? at("page", locale!) : at("page");
+        if (locale && !s.locales.available.includes(locale)) issue(here, `unknown language "${locale}"`);
+        else if (!path!.startsWith("/")) issue(here, "must start with /");
+        else
+          for (const [, name] of path!.matchAll(PLACEHOLDER)) {
+            if (c.kind === "singleton" && name === "entry") issue(here, "a single entry has no {entry}");
+            else if (name !== "entry" && name !== "locale" && !Object.hasOwn(c.fields, name!)) issue(here, `unknown field "${name}"`);
+          }
+      }
 
       const richtext = Object.entries(c.fields).filter(([, f]) => f.type === "richtext");
       if (c.format !== "json" && richtext.length > 1) issue(at("fields"), "md/mdx collections can have only one richtext (body) field");

@@ -322,6 +322,14 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .source-text { white-space: pre-wrap; }
 .source-json { font: var(--step--1) var(--mono); font-style: normal; margin: 0; white-space: pre-wrap; }
 
+/* Live preview: the site's page next to the form. */
+.preview { display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; min-width: 0; border-left: 3px solid var(--rule-strong); }
+.preview iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
+.preview .notice { margin: 12px; }
+.preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: var(--step--1); }
+.pane-switch { display: none; }
+.pane-switch button[aria-pressed="true"], .save-area button[aria-pressed="true"] { background: var(--pencil); border-color: var(--pencil); color: var(--pencil-ink); }
+
 .shared { border-top: 3px solid var(--rule-strong); padding-top: 16px; }
 .shared summary { cursor: pointer; color: var(--muted); }
 .shared dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 16px 0 0; }
@@ -427,6 +435,11 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 .collection-editor h3 { font-size: var(--step-1); margin: 28px 0 10px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; }
 .grid-2 > label, .field-row-more label:not(.checkline), .json-block { display: grid; gap: 5px; font-weight: 500; align-content: start; }
+.site-url, .page-address label:not(.checkline) { display: grid; gap: 5px; font-weight: 500; max-width: 520px; }
+.page-address { display: grid; gap: 10px; border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.page-address legend { font-weight: 500; padding: 0; }
+.page-address > input { max-width: 520px; }
+.page-address .field-help { margin: 0; }
 .example { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--step--1); }
 
 .field-rows { list-style: none; padding: 0; margin: 0 0 12px; border-top: 3px solid var(--rule-strong); }
@@ -446,7 +459,17 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
 
 /* ---- small screens ----------------------------------------------------- */
 
+@media (min-width: 1101px) {
+  .has-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .has-preview .editor { max-width: none; padding-left: 32px; padding-right: 32px; }
+}
+
 @media (max-width: 1100px) {
+  .pane-switch { display: flex; gap: 4px; margin: 12px 0; }
+  .preview { border-left: 0; height: calc(100vh - 84px); }
+  .has-preview:not(.shows-page) .preview { display: none; }
+  .has-preview.shows-page .editor { padding-bottom: 0; }
+  .has-preview.shows-page .editor > :not(.editor-head, .lang-strip, .pane-switch, .notice) { display: none; }
   .builder-split { grid-template-columns: minmax(0, 1fr); }
   .builder-list { position: static; }
 }
@@ -480,6 +503,8 @@ legend { padding: 0; font-weight: 500; margin-bottom: 6px; }
   /* Save state on its own line above the buttons, so the title keeps some room. */
   .editor .save-area { flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; max-width: 55%; }
   .editor .save-state { flex-basis: 100%; }
+  .editor .save-area:has([aria-pressed]) { gap: 6px 10px; max-width: 70%; }
+  .editor .save-area:has([aria-pressed]) > button { order: 1; padding-inline: 10px; }
   .lang { min-width: 0; padding: 8px 12px 10px; }
   .inline-form { flex-wrap: wrap; }
   .inline-form input { flex-basis: 100%; }

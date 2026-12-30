@@ -9,6 +9,9 @@ const parsers = {
   mdx: unified().use(remarkParse).use(remarkGfm).use(remarkMdx),
 };
 
+/** Markdown/MDX → mdast. Throws on invalid MDX. */
+export const parseBody = (text: string, mdx: boolean) => parsers[mdx ? "mdx" : "md"].parse(text) as Root;
+
 interface Block {
   key: string;
   start: number;
@@ -21,7 +24,7 @@ function fingerprint(node: unknown): string {
 }
 
 function blocks(text: string, mdx: boolean): Block[] {
-  const tree = parsers[mdx ? "mdx" : "md"].parse(text) as Root;
+  const tree = parseBody(text, mdx);
   return tree.children.map((n: RootContent) => ({ key: fingerprint(n), start: n.position!.start.offset!, end: n.position!.end.offset! }));
 }
 

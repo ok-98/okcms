@@ -1,0 +1,155 @@
+---
+title: Live preview
+description: Show the site's real page next to the form, changing as you type.
+sidebar:
+  order: 5
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+With live preview, the editor has a **Preview** button. It opens the entry's real page on your site next to the form, and the page changes while you type, before anything is saved. It works with static sites and any framework: a small script on the page swaps the content of the elements you mark.
+
+## Set it up
+
+<Steps>
+
+1. **Say where the pages are.** Under **Content model**, fill in the **Site address** and each collection's **Page address**, or write them in the [schema](../../reference/schema/):
+
+   ```json
+   {
+     "siteUrl": "https://example.com",
+     "collections": {
+       "posts": { "page": { "en": "/blog/{entry}/", "de": "/de/blog/{slug}/" } },
+       "settings": { "page": "/" }
+     }
+   }
+   ```
+
+   `page` is one path for all languages or one per language. It can contain `{entry}` (the file name), `{locale}` and the key of any top-level field. Fields use their saved value in that language. A collection or language without a path has no Preview button.
+
+2. **Load the script in your layout.** Replace `https://cms.example.com` with the address of your okcms. The script is only requested when the page is shown inside a frame, so visitors load nothing from okcms. If another site shows your page in a frame, the script loads there but does nothing.
+
+   <Tabs syncKey="framework">
+   <TabItem label="Astro">
+
+   ```astro
+   <script is:inline>
+     if (window.parent !== window) {
+       const s = document.createElement("script");
+       s.src = "https://cms.example.com/preview.js";
+       document.head.append(s);
+     }
+   </script>
+   ```
+
+   </TabItem>
+   <TabItem label="Next.js">
+
+   ```jsx
+   // app/layout.jsx, inside <body>
+   <script
+     dangerouslySetInnerHTML={{
+       __html: `if (window.parent !== window) {
+         const s = document.createElement("script");
+         s.src = "https://cms.example.com/preview.js";
+         document.head.append(s);
+       }`,
+     }}
+   />
+   ```
+
+   </TabItem>
+   </Tabs>
+
+3. **Mark the elements that show a field** with `data-okcms`:
+
+   ```astro
+   <h1 data-okcms="title">{post.data.title}</h1>
+   <img data-okcms="cover" src={post.data.cover} alt="" />
+   <div data-okcms="body"><Content /></div>
+   ```
+
+   Mark an element that holds nothing but the field: all of its content is replaced.
+
+4. **Publish the site.** The preview shows the published page, so the marks have to be there.
+
+</Steps>
+
+### Marks
+
+| Mark | Meaning |
+| --- | --- |
+| `title` | A field of the entry being edited. |
+| `seo.text`, `social.0.label` | A value inside an object or a list. List items count from 0. |
+| `settings:siteName` | A field of one collection only. Use it for parts that show another entry's content, such as the site name in the header. Without it, a `title` mark would change for every collection that has a `title`. |
+
+On an image field, mark the `<img>` or an element around it.
+
+### Headers
+
+If your site sends these headers, they have to allow the address of your okcms:
+
+- `Content-Security-Policy` with `frame-ancestors`: add the address.
+- `Content-Security-Policy` with `script-src`: add the address, and allow the inline snippet.
+- `Content-Security-Policy` with `img-src`: add `blob:`, for images that are not saved yet.
+- `X-Frame-Options`: remove it and use `frame-ancestors`. It can't allow a single other site.
+
+## What changes while you type
+
+| Field type | In the page |
+| --- | --- |
+| `string`, `text` | The text is replaced. |
+| `image` | The image is replaced, also before the file is saved. |
+| `richtext` | The content is replaced with the rendered Markdown. |
+| All others | Nothing. Your site formats dates, numbers and choices its own way. |
+
+A field changes in the page once it differs from the entry as it was when you opened it. Edits stay visible after you save, because the site still has to rebuild. If you close the entry and open it again before the rebuild is done, the page shows the old content. **Discard** goes back to the last saved version.
+
+Click a marked part of the page to jump to its field. Links and forms in the page do nothing.
+
+## What it can't show
+
+The preview is close to the result, not an exact copy of it:
+
+- Once you edit the body, MDX components appear as labeled boxes with their text inside, code expressions as `{…}`, and raw HTML is left out. The site's build renders the real ones.
+- Images in the body with a relative path (`./cat.png`) appear as their description.
+- Adding, removing or moving list items does not change the page. Neither does anything your site computes from a field, such as a menu or an excerpt.
+- An entry or translation has a page only after it is saved and the site is rebuilt. The page address also uses saved values: after you change a slug, the preview shows the old address until you save.
+
+## Preview your local site
+
+With `okcms dev`, `--site-url` shows pages from your own dev server instead of `siteUrl`. The schema file does not change.
+
+```sh
+okcms dev --site-url http://localhost:3000
+```
+
+The page only accepts edits from the okcms its script was loaded from, so the snippet has to load `preview.js` from `okcms dev`. Use an environment variable for the address:
+
+```astro
+---
+const okcms = import.meta.env.PUBLIC_OKCMS_URL ?? "https://cms.example.com";
+---
+<script is:inline define:vars={{ okcms }}>
+  if (window.parent !== window) {
+    const s = document.createElement("script");
+    s.src = okcms + "/preview.js";
+    document.head.append(s);
+  }
+</script>
+```
+
+Then start the site with `PUBLIC_OKCMS_URL=http://localhost:4321`. Astro's dev server also uses port 4321 by default, so give one of the two another `--port`.
+
+## When the preview doesn't work
+
+| Message | What to check |
+| --- | --- |
+| This page has no editable parts. | The page has no `data-okcms` marks, or it is a "not found" page: a new entry's page exists after the site is rebuilt. |
+| The page did not answer. | The snippet is missing or loads another okcms, or a [header](#headers) blocks the frame or the script. |
+| The page opened at … | The site redirects, for example to `www.`. Use the address it redirects to as `siteUrl`. |
+| The page address needs a value for … | A field used in `page` is empty in the saved entry. |
+
+<Aside>
+`siteUrl` has to start with `https://`. `http://` works for `localhost` only. It must not be the address of okcms itself.
+</Aside>

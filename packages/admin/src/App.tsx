@@ -169,14 +169,14 @@ export function App({ hosted }: { hosted?: Hosted }) {
         ) : route.view !== "collection" && route.view !== "entry" ? (
           <Home schema={state.schema} isAdmin={isAdmin} />
         ) : (
-          <CollectionRoute schema={state.schema} route={route} changed={changed} readOnly={readOnly} />
+          <CollectionRoute schema={state.schema} route={route} changed={changed} readOnly={readOnly} hosted={!!hosted} />
         )}
       </main>
     </div>
   );
 }
 
-function CollectionRoute({ schema, route, changed, readOnly }: { schema: Schema; route: { collection: string; entry?: string; locale?: string }; changed?: FileChange; readOnly: boolean }) {
+function CollectionRoute({ schema, route, changed, readOnly, hosted }: { schema: Schema; route: { collection: string; entry?: string; locale?: string }; changed?: FileChange; readOnly: boolean; hosted: boolean }) {
   const collection = schema.collections[route.collection];
   if (!collection) return <Empty title={`There is no collection called “${route.collection}”`} action={<a href="#/">Back to overview</a>} />;
   if (!route.entry) return <EntryList key={route.collection} name={route.collection} collection={collection} locales={schema.locales.available} changed={changed} readOnly={readOnly} />;
@@ -190,6 +190,7 @@ function CollectionRoute({ schema, route, changed, readOnly }: { schema: Schema;
       locale={route.locale && schema.locales.available.includes(route.locale) ? route.locale : schema.locales.default}
       changed={changed}
       readOnly={readOnly}
+      hosted={hosted}
     />
   );
 }

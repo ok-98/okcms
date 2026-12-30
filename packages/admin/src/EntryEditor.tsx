@@ -1,5 +1,6 @@
-import type { Collection, EntryData, Field, Schema, TranslationState } from "@okcms/core";
+import { type Collection, type EntryData, type Field, isLocalUrl, pageUrl, type Schema, type TranslationState } from "@okcms/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { FileChange } from "./App.tsx";
 import { ApiError, api, type EntryView, type Issue } from "./api.ts";
 import { clearStaged, stagedMedia } from "./Media.tsx";
@@ -7,6 +8,8 @@ import { flushEditors, RichText } from "./editor/RichText.tsx";
 import { pendingTitles, titleKey } from "./EntryList.tsx";
 import { FieldInput, FieldLabel } from "./FieldInput.tsx";
 import { humanize, languageName } from "./i18n.ts";
+import { Preview } from "./Preview.tsx";
+import { shownIn } from "./preview.ts";
 import { href, useTitle, useUnsavedGuard } from "./router.ts";
 
 interface Props {
@@ -17,7 +20,11 @@ interface Props {
   locale: string;
   changed?: FileChange;
   readOnly: boolean;
+  /** Online: the site shows a save only after it was rebuilt. */
+  hosted: boolean;
 }
+
+const PREVIEW_KEY = "okcms.preview";
 
 /** "saved" shows next to the Save button, the others as a notice above the fields. An "error" without a text lists the issues. */
 type Message = { kind: "saved" | "error" | "conflict" | "external"; text: string; detail?: string };
@@ -40,7 +47,7 @@ const STATE_TEXT: Record<TranslationState, string> = {
   unknown: "Not checked yet",
 };
 
-export function EntryEditor({ schema, name, collection, entry, locale, changed, readOnly }: Props) {
+export function EntryEditor({ schema, name, collection, entry, locale, changed, readOnly, hosted }: Props) {
   const { default: def, available } = schema.locales;
   const locales = collection.i18n === "none" ? [def] : available;
   const [view, setView] = useState<EntryView>();
@@ -61,14 +68,23 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
   const [saving, setSaving] = useState(false);
   /** Bumped when content is (re)loaded from disk, to remount rich-text editors. */
   const [generation, setGeneration] = useState(0);
-  const [compare, setCompare] = useState(true);
+  const [previewOn, setPreviewOn] = useState(() => localStorage.getItem(PREVIEW_KEY) === "on");
+  /** Small screens show the form or the page, not both. */
+  const [showsPage, setShowsPage] = useState(false);
+  const [compare, setCompare] = useState(() => !(previewOn && schema.siteUrl && collection.page));
+  /** Per language, what the site's page was built with, as far as we know. */
+  const baseline = useRef<Record<string, EntryData>>({});
   const notice = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
   const load = useCallback(async () => {
     setLoadError(undefined);
     try {
-      setView(await api.get(name, entry));
+      const loaded = await api.get(name, entry);
+      // A published site shows a save only after its next build; a dev server next to okcms dev shows it right away.
+      const rebuilds = hosted || !schema.siteUrl || !isLocalUrl(schema.siteUrl);
+      baseline.current = rebuilds ? { ...loaded.locales, ...baseline.current } : loaded.locales;
+      setView(loaded);
       setIsNew(false);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) return setLoadError((e as Error).message);
@@ -79,7 +95,7 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
       const key = titleKey(collection);
       if (title && key && !Object.keys(draftsRef.current).length) setDrafts({ [def]: { [key]: title } });
     }
-  }, [name, entry, collection, def]);
+  }, [name, entry, collection, def, hosted, schema.siteUrl]);
 
   useEffect(() => void load(), [load]);
 
@@ -229,6 +245,19 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
     setIssues(left);
     if (!left.length) setMessage((m) => (m?.kind === "error" ? undefined : m));
   };
+  const saved = view.locales[locale];
+  const page = pageUrl(schema, name, entry, locale, saved ?? {});
+  const previewing = previewOn && !!page;
+  const togglePreview = () => {
+    localStorage.setItem(PREVIEW_KEY, previewOn ? "off" : "on");
+    setPreviewOn(!previewOn);
+    setShowsPage(!previewOn);
+    if (!previewOn) setCompare(false); // three columns are too narrow to work in
+  };
+  const showField = (key: string) => {
+    flushSync(() => setShowsPage(false)); // the form has to be visible to take the focus
+    focusField(key);
+  };
   const discard = () => confirm("Discard your unsaved changes to this entry?") && void reload();
 
   const startTranslation = () => {
@@ -269,7 +298,7 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
       <FieldInput key={`${locale}-${key}-${generation}`} name={key} field={f} value={value} disabled={readOnly} errorId={issues.some((i) => isAbout(i, key)) ? `e-${key}` : undefined} onChange={(v) => set(key, v)} />
     );
 
-  return (
+  const editor = (
     <div className={`editor${translating && compare && exists(locale) ? " comparing" : ""}`}>
       <header className="editor-head">
         <div className="crumbs">
@@ -277,6 +306,11 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
           <h1 title={heading}>{heading}</h1>
         </div>
         <div className="save-area">
+          {page && (
+            <button aria-pressed={previewOn} onClick={togglePreview} title="Show the page on the site next to the form">
+              Preview
+            </button>
+          )}
           <span className="save-state" role="status" title={message?.kind === "saved" ? message.detail : undefined}>
             {readOnly ? "Read only" : saving ? "Saving…" : dirty ? "Unsaved changes" : message?.kind === "saved" ? message.text : isNew ? "Not saved yet" : ""}
           </span>
@@ -310,6 +344,17 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
         </nav>
       )}
 
+      {previewing && (
+        <div className="pane-switch" role="group" aria-label="Show">
+          <button aria-pressed={!showsPage} onClick={() => setShowsPage(false)}>
+            Edit
+          </button>
+          <button aria-pressed={showsPage} onClick={() => setShowsPage(true)}>
+            Page
+          </button>
+        </div>
+      )}
+
       {message && message.kind !== "saved" && (
         <div className={`notice notice-${message.kind}`} role="alert" ref={notice}>
           <span>{message.text || `Not saved. ${issues.length === 1 ? "One field needs" : `${issues.length} fields need`} attention:`}</span>
@@ -328,7 +373,7 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
                     {!f || f.hidden ? (
                       label
                     ) : at === locale ? (
-                      <button type="button" className="link" onClick={() => focusField(key)}>
+                      <button type="button" className="link" onClick={() => showField(key)}>
                         {text}
                       </button>
                     ) : (
@@ -428,6 +473,34 @@ export function EntryEditor({ schema, name, collection, entry, locale, changed, 
             </p>
           )}
         </form>
+      )}
+    </div>
+  );
+  if (!page) return editor;
+
+  return (
+    <div className={`entry-layout${previewing ? " has-preview" : ""}${showsPage ? " shows-page" : ""}`}>
+      {editor}
+      {previewing && (
+        <aside className="preview" aria-label="Preview">
+          {!saved ? (
+            <p className="notice notice-external">This page exists once the entry is saved and the site is rebuilt.</p>
+          ) : "missing" in page ? (
+            <p className="notice notice-external">The page address needs a value for {collection.fields[page.missing]?.label ?? humanize(page.missing)}.</p>
+          ) : (
+            <Preview
+              key={`${page.url} ${locale} ${generation}`}
+              url={page.url}
+              siteUrl={schema.siteUrl!}
+              collection={name}
+              fields={collection.fields}
+              mdx={collection.format === "mdx"}
+              baseline={shownIn(collection, baseline.current, locale, def)}
+              current={shownIn(collection, { ...view.locales, ...drafts }, locale, def)}
+              onFocus={showField}
+            />
+          )}
+        </aside>
       )}
     </div>
   );

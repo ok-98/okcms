@@ -14,6 +14,7 @@ When the code on the right changes in a way users notice, update the page on the
 | `guides/media.mdx` | `packages/server/src/media.ts` (options, defaults, `TYPES`, `MAX_SIZE`), secret naming in `packages/server/src/hosted.ts`, `packages/admin/src/Media.tsx` |
 | `guides/hosting.mdx` | `packages/worker/cloudflare.config.ts`, `packages/worker/dev/`, `packages/server/src/hosted.ts` |
 | `guides/mdx-components.mdx` | `components` in `packages/core/src/schema.ts`, `mdxCode` in `packages/core/src/body.ts`, `ContentService.save`, `packages/admin/src/editor/` |
+| `guides/live-preview.mdx` | `pageUrl` and `isSiteUrl` in `packages/core/src/preview.ts`, `packages/admin/public/preview.js`, `packages/admin/src/preview.ts` and `Preview.tsx` |
 | `reference/schema.mdx` | `SchemaDef`, `CollectionDef` and `parseSchema` in `packages/core/src/schema.ts`, `ENTRY_NAME` in `i18n.ts` |
 | `reference/fields.mdx` | the `Field` union and `fieldValidator` in `packages/core/src/schema.ts`, `packages/admin/src/FieldInput.tsx` |
 | `reference/roles.mdx` | `can` in `packages/server/src/app.ts`, members routes in `hosted.ts` |
