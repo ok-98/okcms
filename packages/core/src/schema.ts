@@ -131,7 +131,7 @@ export function parseSchema(input: unknown): Schema {
         else
           for (const [, name] of path!.matchAll(PLACEHOLDER)) {
             if (c.kind === "singleton" && name === "entry") issue(here, "a single entry has no {entry}");
-            else if (name !== "entry" && name !== "locale" && !Object.hasOwn(c.fields, name!)) issue(here, `{${name}} is not a field of this collection`);
+            else if (name !== "entry" && name !== "locale" && !Object.hasOwn(c.fields, name!)) issue(here, `unknown field "${name}"`);
           }
       }
 

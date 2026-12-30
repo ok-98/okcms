@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, type Issue } from "./api.ts";
 import { slugify } from "./EntryList.tsx";
 import { humanize, languageName } from "./i18n.ts";
+import { dropLocale, type Page, renameInPage } from "./preview.ts";
 import { go, href, useUnsavedGuard } from "./router.ts";
 
 // The builder edits schema.json as plain JSON (no defaults filled in), so unknown keys and key
@@ -169,8 +170,26 @@ export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSave
 
       <section className="builder-section">
         <h2>Languages</h2>
-        <LanguageEditor locales={locales} onChange={(l) => update((d) => void (d.locales = l))} />
+        <LanguageEditor
+          locales={locales}
+          onChange={(l) =>
+            update((d) => {
+              d.locales = l;
+              for (const gone of locales.available.filter((x) => !l.available.includes(x))) for (const c of Object.values((d.collections ?? {}) as Raw)) setPage(c, dropLocale(c.page, gone));
+            })
+          }
+        />
         <Issues list={issuesAt("locales")} />
+      </section>
+
+      <section className="builder-section">
+        <h2>Live preview</h2>
+        <p className="field-help">Shows the site’s page next to an entry while it is edited. Each collection also needs a page address, and the site has to load the okcms preview script.</p>
+        <label className="site-url">
+          Site address
+          <input type="url" value={raw.siteUrl ?? ""} onChange={(e) => update((d) => void (e.target.value ? (d.siteUrl = e.target.value) : delete d.siteUrl))} placeholder="https://example.com" />
+          <Issues list={issuesAt("siteUrl")} />
+        </label>
       </section>
 
       <section className="builder-section builder-split">
@@ -249,6 +268,8 @@ export function SchemaBuilder({ selected, onSaved }: { selected?: string; onSave
     </div>
   );
 }
+
+const setPage = (c: Raw, page: Page | undefined) => void (page === undefined ? delete c.page : (c.page = page));
 
 function Issues({ list }: { list: Issue[] }) {
   return list.map((i, n) => (
@@ -426,6 +447,7 @@ function CollectionEditor({ name, c, raw, taken, issuesAt, onChange, onRename, o
           Example file: <code>{example}</code>
         </p>
       </div>
+      <PageAddress page={c.page} locales={locales} main={raw.locales?.default ?? "en"} issuesAt={(...p) => issuesAt("page", ...p)} onChange={(page) => onChange((d) => setPage(d, page))} />
 
       <h3>Fields</h3>
       <Issues list={issuesAt("fields").filter((i) => pathKey(i.path).split("/").length === 3)} />
@@ -442,7 +464,12 @@ function CollectionEditor({ name, c, raw, taken, issuesAt, onChange, onRename, o
             translatable={locales.length > 1 && (c.i18n ?? "none") !== "none"}
             issues={issuesAt("fields", k)}
             onChange={(f) => setFields((es) => es.map(([kk, v]) => [kk, kk === k ? f : v]))}
-            onRename={(to) => setFields((es) => es.map(([kk, v]) => [kk === k ? to : kk, v]))}
+            onRename={(to) =>
+              onChange((d) => {
+                d.fields = Object.fromEntries(Object.entries(d.fields as Raw).map(([kk, v]) => [kk === k ? to : kk, v]));
+                setPage(d, renameInPage(d.page, k, to));
+              })
+            }
             onMove={(dir) =>
               setFields((es) => {
                 const j = i + dir;
@@ -476,6 +503,35 @@ function CollectionEditor({ name, c, raw, taken, issuesAt, onChange, onRename, o
         </button>
       </p>
     </div>
+  );
+}
+
+function PageAddress({ page, locales, main, issuesAt, onChange }: { page: Page | undefined; locales: string[]; main: string; issuesAt(...path: string[]): Issue[]; onChange(page: Page | undefined): void }) {
+  const each = typeof page === "object";
+  return (
+    <fieldset className="page-address">
+      <legend>Page address</legend>
+      <p className="field-help">For the live preview. For example /blog/{"{entry}"}/. {"{entry}"} is the file name, {"{locale}"} the language, and any field key works too.</p>
+      {each ? (
+        locales.map((l) => (
+          <label key={l}>
+            {languageName(l)}
+            <input value={page[l] ?? ""} onChange={(e) => onChange(e.target.value ? { ...page, [l]: e.target.value } : (dropLocale(page, l) ?? {}))} />
+            <Issues list={issuesAt(l)} />
+          </label>
+        ))
+      ) : (
+        <>
+          <input value={page ?? ""} onChange={(e) => onChange(e.target.value || undefined)} aria-label="Page address" />
+          <Issues list={issuesAt()} />
+        </>
+      )}
+      {(each || locales.length > 1) && (
+        <label className="checkline">
+          <input type="checkbox" checked={each} onChange={() => onChange(each ? (page[main] ?? Object.values(page)[0]) : Object.fromEntries(page ? locales.map((l) => [l, page]) : []))} /> Different per language
+        </label>
+      )}
+    </fieldset>
   );
 }
 

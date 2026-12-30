@@ -93,3 +93,21 @@ export function readMessage(e: { origin: string; source: unknown; data: unknown 
     okcms === "ready" && Array.isArray(marks) && marks.every((m) => typeof m === "string") ? { ready: marks as string[] } : okcms === "focus" && typeof mark === "string" ? { focus: mark } : undefined;
   return message && e.origin !== siteOrigin ? { wrongOrigin: e.origin } : message;
 }
+
+// ---------------------------------------------------------------------------
+// Page addresses in the content model
+
+export type Page = string | Record<string, string>;
+
+/** Placeholders follow a renamed field. */
+export function renameInPage(page: Page | undefined, from: string, to: string): Page | undefined {
+  if (from === "entry" || from === "locale" || page === undefined) return page;
+  const rename = (path: string) => path.replaceAll(`{${from}}`, () => `{${to}}`);
+  return typeof page === "string" ? rename(page) : Object.fromEntries(Object.entries(page).map(([l, path]) => [l, rename(path)]));
+}
+
+export function dropLocale(page: Page | undefined, locale: string): Page | undefined {
+  if (typeof page !== "object") return page;
+  const { [locale]: _, ...rest } = page;
+  return Object.keys(rest).length ? rest : undefined;
+}

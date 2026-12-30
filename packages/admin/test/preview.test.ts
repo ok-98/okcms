@@ -1,6 +1,6 @@
 import type { Field } from "@okcms/core";
 import { describe, expect, test } from "vitest";
-import { bodyHtml, previewChanges, readMessage } from "../src/preview.ts";
+import { bodyHtml, dropLocale, previewChanges, readMessage, renameInPage } from "../src/preview.ts";
 
 describe("bodyHtml", () => {
   test("Markdown becomes HTML, code never does", () => {
@@ -90,4 +90,17 @@ test("messages count only from our frame, and only in the expected shape", () =>
   expect(read({ okcms: "ready", marks: [] }, { origin: "https://www.example.com" })).toEqual({ wrongOrigin: "https://www.example.com" });
   for (const junk of [null, "ready", { okcms: "ready" }, { okcms: "ready", marks: [1] }, { okcms: "focus", mark: 1 }, { type: "other" }]) expect(read(junk), JSON.stringify(junk)).toBeUndefined();
   expect(read({ type: "other" }, { origin: "https://www.example.com" })).toBeUndefined();
+});
+
+test("page addresses follow renamed fields and removed languages", () => {
+  expect(renameInPage("/{slug}/{slug_old}", "slug", "path")).toBe("/{path}/{slug_old}");
+  expect(renameInPage({ en: "/{slug}", de: "/de/{slug}" }, "slug", "path")).toEqual({ en: "/{path}", de: "/de/{path}" });
+  expect(renameInPage(undefined, "slug", "path")).toBeUndefined();
+  // {entry} and {locale} never mean a field, even when one has that key.
+  expect(renameInPage("/{locale}/{entry}", "entry", "path")).toBe("/{locale}/{entry}");
+
+  expect(dropLocale({ en: "/a", de: "/b" }, "de")).toEqual({ en: "/a" });
+  expect(dropLocale({ de: "/b" }, "de")).toBeUndefined();
+  expect(dropLocale("/a", "de")).toBe("/a");
+  expect(dropLocale(undefined, "de")).toBeUndefined();
 });
