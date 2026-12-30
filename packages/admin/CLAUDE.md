@@ -34,6 +34,15 @@ Unedited content must come back byte-identical once it goes through the server's
 - s3 uploads go `PUT` straight to the bucket.
 - http uploads go `POST` with a ticket.
 
+## Live preview
+
+`Preview.tsx` shows the site's page in a sandboxed iframe. `public/preview.js` is the script sites load from okcms; it is plain JavaScript without a build step, and both `okcms dev` and the Worker serve it from the admin's `dist`. They talk through `postMessage`, and both sides check origin and source.
+
+- `preview.ts` holds everything that runs without a DOM: which values changed, body → HTML, message checks.
+- `bodyHtml` output goes into `innerHTML` on the site. Raw HTML and MDX code must stay out of it, and links and images keep safe addresses only.
+- `preview.js` waits for `load` and re-applies its values with a `MutationObserver`: React undoes changes made before it has started.
+- Sites load whatever version their okcms serves, so `preview.js` and the admin always match. Marks on sites (`data-okcms`) are public API.
+
 ## Design
 
 The admin uses [null-kit](https://ok-98.github.io/null-kit/), the same as the docs: its `ash` theme, or `ash-dark` when the OS is in dark mode (`main.tsx` sets `data-theme` and follows changes). Primary (steel) is the highlight, the rule color draws borders and decoration, and status colors only mean translation or save state. Fonts are Space Grotesk and JetBrains Mono, self-hosted through fontsource.

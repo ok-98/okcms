@@ -25,6 +25,7 @@ The schema is `.okcms/schema.json` in your repository. okcms checks it whenever 
 | --- | --- | --- |
 | `version` | (required) | Always `1`. |
 | `locales` | `{ "default": "en", "available": ["en"] }` | `default` must be one of `available`. See [Translations](../../guides/translations/). |
+| `siteUrl` | | Address of the published site, for the [live preview](../../guides/live-preview/). `https://`, or `http://` for `localhost`. No query or `#`. |
 | `media` | `{}` | Media libraries by name. See [Media](../../guides/media/). |
 | `collections` | (required) | Collections by name. |
 | `components` | `{}` | MDX components by name. See [MDX components](../../guides/mdx-components/). |
@@ -53,6 +54,7 @@ Names of collections, libraries, components and fields use letters, digits, `_` 
 | `path` | (required) | `folder`: the directory. `singleton`: the file path, without locale parts. Relative to the repository root, no `..`. |
 | `format` | (required) | `md`, `mdx` or `json`. |
 | `i18n` | `none` | `folder`, `suffix`, `inline` or `none`. See [Translations](../../guides/translations/#file-layouts). |
+| `page` | | Path of an entry's page on the site, for the [live preview](../../guides/live-preview/). One path for all languages, or an object with one per language. Can contain `{entry}`, `{locale}` and `{<field>}`. |
 | `fields` | (required) | Fields by name. See [Field types](../fields/). |
 
 Rules that are checked:
@@ -60,6 +62,7 @@ Rules that are checked:
 - `inline` needs `format: "json"`.
 - An `md` or `mdx` collection has at most one `richtext` field, at the top level. It is the file's body; all other fields go in the frontmatter.
 - `_okcms` can't be a field name.
+- `page` starts with `/`, and every `{placeholder}` in it is `{entry}` (not in a `singleton`), `{locale}` or a top-level field of the collection.
 
 ## Entries
 

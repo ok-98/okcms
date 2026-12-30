@@ -7,7 +7,7 @@ sidebar:
 
 ```sh
 okcms init [--root <site dir>] [--force] [content dirs...]
-okcms dev [--root <site dir>] [--port 4321]
+okcms dev [--root <site dir>] [--port 4321] [--site-url <address>]
 okcms types [--root <site dir>] [--out .okcms/types.ts]
 okcms mcp [--root <site dir>] [--allow-code]
 ```
@@ -51,6 +51,7 @@ The editor in your browser.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--port` | `4321` | Port on `127.0.0.1`. |
+| `--site-url` | `siteUrl` in the schema | Address the [live preview](../../guides/live-preview/#preview-your-local-site) takes pages from, for example your dev server. The schema file does not change. |
 
 `okcms dev` reads and writes files in the site folder directly. It doesn't commit; review the changes with `git diff` and commit them yourself. When files change on disk, for example after `git pull`, open pages notice and reload what changed.
 

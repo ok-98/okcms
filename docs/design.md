@@ -435,10 +435,10 @@ support, and it lost tables and HTML in the same test.
 | M5 | Media: `git` (staged), `s3` (presigned), `http` (tickets) | Upload to R2 and to a custom endpoint from the same site |
 | M6 | i18n polish: outdated tracking, translation matrix, side-by-side editor | Changing an English title flags the German translation as outdated |
 
-After MVP: live preview (proposed, see section 15), draft branches/PRs, granular permissions, GitLab,
+After MVP: draft branches/PRs, granular permissions, GitLab,
 hosted cloud, MCP over HTTP for hosted sites (`mcpHandler` is transport-agnostic; needs OAuth).
 
-Done after MVP: `okcms mcp` (stdio, local files), `okcms types` (plain TS interfaces, no runtime deps) and `okcms init` (schema inferred from content; never guesses select/media/reference, shares a field across locales only with proof).
+Done after MVP: live preview (section 15), `okcms mcp` (stdio, local files), `okcms types` (plain TS interfaces, no runtime deps) and `okcms init` (schema inferred from content; never guesses select/media/reference, shares a field across locales only with proof).
 
 ## 14. Open questions
 
@@ -450,7 +450,7 @@ Done after MVP: `okcms mcp` (stdio, local files), `okcms types` (plain TS interf
 5. Cloud tenancy: one shared GitHub App for the hosted cloud vs. per-customer apps.
 6. ~~`okcms types`: plain TS or also Zod config?~~ Plain TS interfaces. Astro/Zod config can come later if users ask.
 
-## 15. Live preview (proposed, not built)
+## 15. Live preview
 
 ### Why
 
