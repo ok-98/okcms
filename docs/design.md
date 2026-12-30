@@ -577,6 +577,10 @@ Chosen on 2026-12-30, because the first users are clients online.
 
 1. **Risk check first:** a throwaway Next and Astro page. React may overwrite replaced text in parts it
    controls in the browser. If re-applying the edit does not fix that, stop and revisit this design.
+   Checked 2026-12-30 with Next 16.5.3 and Astro 7.5.5 production builds: replaced text and HTML stay, also
+   in client components that re-render, when the page has loaded first. Replaced before React starts, they
+   are lost (React error 418) unless re-applied. So `preview.js` waits for the page to load and re-applies
+   its values with a `MutationObserver`.
 2. Schema keys and page URLs in `core`.
 3. Renderer, `preview.js` and the preview pane.
 4. Content model inputs and `--site-url`.
